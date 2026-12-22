@@ -156,7 +156,7 @@ GUESS_RULE = ('The user is still speaking. What they have said so far: "{heard}"
 T0 = time.monotonic()
 
 CTRL = {"voice": "caramel", "mute": False, "mic": True, "switching": "", "model": "", "caramel_ok": True, "caramel_why": "",
-        "who": "winston", "kokoro_name": "Lewis",
+        "who": "winston", "kokoro_name": "Lewis", "step": None,      # step: what a switch is busy with, for the page
         "whos": [[k, bb.mode_title(k)] for k in WHO]}
 MODEL_NAME = {"e2b": "Gemma 4 E2B", "e4b": "Gemma 4 E4B", "e2b-u": "Gemma 4 E2B uncensored"}
 ENGINES = {}          # name: (the brain's voice object, whether we started it)
@@ -1451,6 +1451,16 @@ def model_for(voice, who):
     return "e2b" if voice == "caramel" and base == "e4b" else base
 
 
+def switch_step(what, before=0.0, secs=0.0, total=0.0):
+    """What a switch is doing now, and about how far it is: the page draws a ring from it."""
+    CTRL["step"] = {"what": what, "before": round(before, 1), "secs": secs, "total": round(total, 1)} if what else None
+    emit(type="control", **CTRL)
+
+
+# About how long each part takes (measured on an RTX 3060): only for the ring, which never says "done" early.
+SWAP_S = {"caramel": 14.0, "lewis": 7.0, "model": 12.0}
+
+
 def switch_voice(name=None, who=None):
     """From the page: a voice, or who it is. Lewis goes with E4B (the brighter one), Caramel
     with E2B: Caramel's 3.9 GB don't fit beside E4B and Whisper. Unhinged brings the
@@ -1461,9 +1471,12 @@ def switch_voice(name=None, who=None):
     if (name == CTRL["voice"] and who == CTRL["who"]) or CTRL["switching"]:
         return
     CTRL["switching"] = name if name != CTRL["voice"] else who
-    emit(type="control", **CTRL)
     want = model_for(name, who)
     swap = MODEL_NAME[want] != CTRL["model"]
+    voice_s = 0.0 if name in ENGINES and ENGINES[name][0].alive() else SWAP_S[name]
+    total = voice_s + (SWAP_S["model"] if swap else 0) or 0.5
+    says = "Caramel" if name == "caramel" else "Kokoro"
+    switch_step("one moment", 0, 0.5, total)
     t = now()
     try:
         old = CTRL["voice"]
@@ -1481,10 +1494,12 @@ def switch_voice(name=None, who=None):
             if old != name and ENGINES.get(old, (None, False))[1]:   # the card cleared before the new voice loads
                 ENGINES.pop(old)[0].stop()
         if name not in ENGINES or not ENGINES[name][0].alive():
+            switch_step(f"loading {says}, the voice", 0, voice_s, total)
             if not start_engine(name):
                 say(f"{name} didn't start")
                 name = old if old in ENGINES or start_engine(old) else name
         if swap:
+            switch_step(f"loading {MODEL_NAME[want]}", voice_s, SWAP_S["model"], total)
             RUNNING["llama"] = start_llama(want)
             CTRL["model"] = MODEL_NAME[want]
             PREFIX[:] = turn_prefix()
@@ -1499,7 +1514,7 @@ def switch_voice(name=None, who=None):
         say(f"switching to {name} failed: {e}")
     finally:
         CTRL["switching"] = ""
-        emit(type="control", **CTRL)
+        switch_step("")
 
 
 OUT = {"levels": [], "k": 0.5}    # what the speaker played lately (time, rms), the echo ratio

@@ -62,6 +62,30 @@
   @keyframes breathe { 50% { opacity: .45; } }
   .sep { width: 1px; height: 22px; background: rgba(255,255,255,.14); margin: 0 4px; }
 
+  /* ---------- changing its voice or who it is: a ring around the orb, and what it's loading ---------- */
+  #swap { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s; }
+  #swap.on { opacity: 1; }
+  #swap svg { position: absolute; overflow: visible; transform: rotate(-90deg); }
+  #swap circle { fill: none; stroke-width: 2.2; stroke-linecap: round; }
+  #swap .bg { stroke: rgba(255,255,255,.09); }
+  #swap .fg { stroke: url(#swapg); filter: drop-shadow(0 0 5px rgba(150,170,255,.65)); }
+  #swap .spark { fill: #fff; stroke: none; filter: drop-shadow(0 0 5px #b9d4ff); transform-origin: 50px 50px; }
+  #swapt { position: absolute; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+  #swapt b { display: block; font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
+  #swapt span { display: block; margin-top: 7px; font-size: 14px; color: var(--mut); }
+  #swap.done .bg, #swap.done .spark, #swap.bad .fg { opacity: 0; } #swap.done circle { transition: opacity .5s; }
+  body.swapping #stage, body.swapping #pills { opacity: 0; }
+  #pills { transition: opacity .35s; }
+
+  /* ---------- a picture, looked at up close ---------- */
+  #look { position: fixed; inset: 0; z-index: 60; background: rgba(5,6,12,.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+          opacity: 0; pointer-events: none; transition: opacity .3s; cursor: zoom-out; }
+  #look.on { opacity: 1; pointer-events: auto; }
+  #look img { position: absolute; border-radius: 18px; box-shadow: 0 30px 90px rgba(0,0,0,.6); transition: transform .42s cubic-bezier(.2,.9,.2,1); transform-origin: 0 0; }
+  #look p { position: absolute; left: 24px; right: 24px; bottom: 18px; margin: 0; text-align: center; font-size: 14px; color: var(--soft);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (prefers-reduced-motion: reduce) { #look img, #look, #swap { transition: none; } }
+
   /* ---------- next-token pills, over the orb ---------- */
   #pills { position: fixed; inset: 0; pointer-events: none; }
   .pill { position: absolute; transform: translate(-50%, -50%); padding: 7px 14px 8px; border-radius: 99px; text-align: center; white-space: nowrap;
@@ -273,6 +297,9 @@
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="swap" role="status"><svg viewBox="0 0 100 100"><defs><linearGradient id="swapg"><stop offset="0" stop-color="#8ecbff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs>
+  <circle class="bg" cx="50" cy="50" r="49"/><circle class="fg" cx="50" cy="50" r="49" pathLength="100" stroke-dasharray="0 100"/><circle class="spark" cx="99" cy="50" r="1.7"/></svg>
+  <div id="swapt"><b></b><span></span></div></div>
 <img id="hat" alt="" hidden>
 
 <div id="status" class="glass"><div id="dot"></div><span class="name">buddy</span><span class="st" id="st">connecting</span><span class="model" id="model"></span></div>
@@ -293,6 +320,7 @@
 </div>
 <div id="ended"><div class="glass"><b>Live talk ended</b><span>The graphics card is the buddy's brain's again. Start it from the tray, the settings window or the dashboard.</span></div></div>
 
+<div id="look" role="dialog" aria-label="The picture, large"><img alt=""><p></p></div>
 <div id="pills"></div>
 <div id="stage"><div id="words"></div><div id="pre"><span class="tag"><i></i>answer ready</span><span class="t"></span></div><div id="did"></div><div id="answer" class="glass"></div><div id="aprog"><i></i></div></div>
 <button id="stop" class="glass" title="Stop what it's doing: the answer, its voice, a drawing"><i></i>Stop<kbd>Esc</kbd></button>
@@ -366,7 +394,7 @@ const F = { w: 24, h: 22, dx: 0, dy: 0, sx: 1, sy: 1, lookX: 0, lookY: 0, temp: 
   nextBlink: 2000, blinkAt: -1, dbl: false, nextLook: 1500, glanceUntil: 0, talk: 0, unsure: false };
 function feel(expr, ms) { F.temp = expr; F.tempUntil = performance.now() + ms; }
 function baseExpr() {
-  if (ctrl.mic === false) return 'sleepy';
+  if (ctrl.switching || ctrl.mic === false) return 'sleepy';
   if (state === 'thinking') return 'focus';
   if (state === 'talking' && F.unsure) return 'curious';
   return 'normal';
@@ -639,13 +667,49 @@ function ring(id, frac, text) {
   el.querySelector('b').textContent = text;
 }
 function setState(s) {
-  state = s; $('st').textContent = ctrl.mute && s === 'speaking' ? 'Speaking (muted)' : ctrl.mic === false && s === 'listening' ? 'Mic off' : (NAMES[s] || s);
-  U.thinkT = s === 'thinking' ? 1 : 0; U.warmT = s === 'speaking' ? 1 : 0;
+  state = s; $('st').textContent = ctrl.switching ? 'Changing' : ctrl.mute && s === 'speaking' ? 'Speaking (muted)' : ctrl.mic === false && s === 'listening' ? 'Mic off' : (NAMES[s] || s);
+  U.thinkT = s === 'thinking' || ctrl.switching ? 1 : 0; U.warmT = s === 'speaking' ? 1 : 0;
   const col = { listening: '#8ecbff', talking: '#cfe8ff', thinking: '#b48cff', speaking: '#ffb454' }[s] || '#8ecbff';
   $('dot').style.background = col; $('dot').style.boxShadow = `0 0 14px ${col}`;
   if (s === 'talking') { $('answer').classList.remove('on'); $('words').classList.remove('asked'); pills([]); }
   if (s === 'thinking') $('answer').classList.remove('cut');
   answerProgress(); stopBtn();
+}
+// Changing its voice or who it is takes from half a second to half a minute (a new voice, maybe a new model).
+// The ring follows the brain's estimate and slows down near the end of each part, so it never sits at "done".
+const SW = { to: '', kind: '', at: 0, p: 0, timer: 0, off: 0 };
+function placeSwap() {
+  const R = OR * innerHeight * 1.3, s = $('swap').querySelector('svg').style;
+  s.width = s.height = 2 * R + 'px'; s.left = innerWidth / 2 - R + 'px'; s.top = innerHeight * OY - R + 'px';
+  $('swapt').style.top = innerHeight * OY + R + 26 + 'px';
+}
+addEventListener('resize', placeSwap);
+function swapDraw(p) {
+  SW.p = p; $('swap').querySelector('.fg').setAttribute('stroke-dasharray', `${(p * 100).toFixed(2)} 100`);
+  $('swap').querySelector('.spark').style.transform = `rotate(${p * 360}deg)`;
+}
+function swapText(big, small) { $('swapt').firstElementChild.textContent = big; $('swapt').lastElementChild.textContent = small; }
+function swapping(c, nameOf) {
+  const el = $('swap'), voice = c.switching === 'caramel' ? 'Caramel' : c.switching === 'lewis' ? 'Kokoro' : '';
+  if (c.switching) {
+    if (SW.to !== c.switching) {
+      clearTimeout(SW.off); SW.to = c.switching; SW.kind = voice; SW.p = 0; placeSwap(); swapDraw(0); ripple();
+      el.classList.remove('done', 'bad'); document.body.classList.add('swapping'); el.classList.add('on');
+      swapText(voice ? `${voice} is getting ready` : `${nameOf(c.switching) || 'Someone else'} is on the way`, '');
+    }
+    const st = c.step; if (!st) return;
+    $('swapt').lastElementChild.textContent = st.what + (st.total > 3 ? ` \u00b7 about ${Math.round(st.total)} s in all` : '');
+    clearInterval(SW.timer); const t = performance.now(), from = SW.p, k = st.secs / st.total;
+    SW.timer = setInterval(() => {
+      const x = (performance.now() - t) / 1000 / Math.max(.3, st.secs);
+      swapDraw(Math.max(from, Math.min(.985, st.before / st.total + k * (1 - Math.exp(-1.9 * x)) * .97)));
+    }, 40);
+  } else if (SW.to) {
+    const ok = SW.kind ? c.voice === SW.to : c.who === SW.to, who = nameOf(c.who) || 'Winston';
+    clearInterval(SW.timer); SW.to = ''; swapDraw(ok ? 1 : 0); el.classList.add('done'); el.classList.toggle('bad', !ok); ripple(); feel(ok ? 'happy' : 'sad', 1500);
+    swapText(ok ? (SW.kind ? `${who}, in ${SW.kind}\u2019s voice` : `${who} is here`) : 'That didn\u2019t work', ok ? '' : `still ${who}, as before`);
+    SW.off = setTimeout(() => { el.classList.remove('on'); document.body.classList.remove('swapping'); }, ok ? 1300 : 3200);
+  }
 }
 function showCtrl(c) {
   ctrl = c;
@@ -669,6 +733,7 @@ function showCtrl(c) {
       b.title = c.caramel_why || '';
     }
   });
+  swapping(c, nameOf);
   setState(state);
 }
 // Stop: whatever it's busy with. The answer (and its voice) and a drawing; Esc too.
@@ -681,6 +746,7 @@ $('twho').onclick = e => { e.stopPropagation(); whoMenu(!$('whos').classList.con
 addEventListener('click', e => { if (!$('who').contains(e.target)) whoMenu(false); });
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if ($('look').classList.contains('on')) return lookAway();
   if ($('whos').classList.contains('on')) return whoMenu(false);
   if (e.target !== $('chatin')) stopNow();
 });
@@ -980,7 +1046,21 @@ function boardImage(src) {
   im.onload = () => { $('bsvg').style.visibility = 'hidden'; im.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => im.classList.add('in'))); };
   im.src = src;
 }
-$('bimg').onclick = () => { const w = window.open(); if (w) { w.document.title = $('btitle').textContent; const i = w.document.createElement('img'); i.src = $('bimg').src; i.style.maxWidth = '100%'; w.document.body.style.cssText = 'margin:0;background:#07080b;display:grid;place-items:center;min-height:100vh'; w.document.body.appendChild(i); } };
+// Up close: it grows out of the board, inside this window (it used to open a browser tab).
+const LK = { from: '' };
+function lookAt() {
+  const im = $('bimg'), big = $('look').querySelector('img'), w = im.naturalWidth, h = im.naturalHeight; if (!w) return;
+  const k = Math.min((innerWidth - 60) / w, (innerHeight - 110) / h, 2), W = w * k, H = h * k, x = (innerWidth - W) / 2, y = (innerHeight - 50 - H) / 2;
+  const r = im.getBoundingClientRect(), f = Math.min(r.width / w, r.height / h);
+  big.src = im.src; Object.assign(big.style, { width: W + 'px', height: H + 'px', left: x + 'px', top: y + 'px' });
+  LK.from = `translate(${r.left + (r.width - w * f) / 2 - x}px, ${r.top + (r.height - h * f) / 2 - y}px) scale(${f / k})`;
+  big.style.transition = 'none'; big.style.transform = LK.from; big.getBoundingClientRect(); big.style.transition = '';
+  $('look').querySelector('p').textContent = $('btitle').textContent; big.alt = $('btitle').textContent;
+  $('look').classList.add('on'); big.style.transform = 'none';
+}
+function lookAway() { $('look').querySelector('img').style.transform = LK.from; $('look').classList.remove('on'); }
+$('look').onclick = lookAway; addEventListener('resize', () => { if ($('look').classList.contains('on')) lookAt(); });
+$('bimg').onclick = lookAt;
 function onBoard(e) {
   if (e.state === 'start') {
     boardClear(e.title, e.plot, e.picture); boardOpen(true);  // you asked for it: it slides out

@@ -379,6 +379,33 @@ class LiveVoices(Case):
             self.assertEqual(lt.kokoro_name(who), kokoro[3:].capitalize())
 
 
+class Switching(Case):
+    def test_a_switch_says_what_its_doing(self):
+        """The page's ring: each part in order, and nothing left over, also when it fails."""
+        import live_talk as lt
+        here, gone = types.SimpleNamespace(alive=lambda: True, stop=lambda: None), []
+        for fails in (False, True):
+            seen = []
+            self.addCleanup(lt.CTRL.update, dict(lt.CTRL))
+            lt.CTRL.update(voice="lewis", who="winston", model=lt.MODEL_NAME["e4b"], switching="")
+
+            def start(name):
+                if fails:
+                    raise RuntimeError("no room")
+                lt.ENGINES[name] = (here, True)
+                return True
+            with mock.patch.dict(lt.ENGINES, {"lewis": (here, True)}, clear=True), mock.patch.object(lt, "LLM", ["e4b"]), \
+                    mock.patch.object(lt, "emit", lambda **e: seen.append((e["switching"], e["step"]))), mock.patch.object(lt, "start_engine", start), \
+                    mock.patch.object(lt, "swap_llm", return_value=True), mock.patch.object(lt, "start_llama", lambda m: gone.append(m)), \
+                    mock.patch.dict(lt.RUNNING), mock.patch.object(lt, "turn_prefix", return_value=[]), mock.patch.object(lt, "ask"):
+                lt.switch_voice("caramel")
+            steps = [s for _, s in seen if s]
+            self.assertEqual([s["what"] for s in steps], ["one moment", "loading Caramel, the voice"] + ([] if fails else ["loading Gemma 4 E2B"]))
+            self.assertTrue(all(s["before"] + s["secs"] <= s["total"] and s["total"] == 26 for s in steps))
+            self.assertEqual(seen[-1], ("", None))
+            self.assertEqual(lt.CTRL["voice"], "lewis" if fails else "caramel")
+
+
 class Bits(Case):
     def test_live_talk_writes_into_notepad(self):
         import live_talk as lt
