@@ -1,0 +1,388 @@
+"""Set up: downloads what Buddy needs to think and speak on its own, when you press the
+button (the app's Set up page). Everything goes into ~/.buddy, nothing into Windows, and
+every file is checked against the SHA-256 written here before it's used. A download that
+stopped carries on where it was."""
+
+import errno
+import hashlib
+import http.client
+import logging
+import os
+import shutil
+import ssl
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import engine
+
+log = logging.getLogger("brain")
+HOME = engine.BUDDY
+NO_WINDOW = 0x08000000
+LLAMA = "https://github.com/ggml-org/llama.cpp/releases/download/b13605/"
+GEMMA = "https://huggingface.co/lmstudio-community/gemma-4-E2B-it-GGUF/resolve/eed445ccfb8aef2e279df1a97e133baf06e443b4/"
+KOKORO = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+
+# (address, file name, bytes, sha256)
+CUDA = [(LLAMA + "llama-b13605-bin-win-cuda-12.4-x64.zip", "llama.zip", 407497747, "33a4e858402a7d79c99173c939a2081b569219c50b2ea4326e110fb3cba73bbb"),
+        (LLAMA + "cudart-llama-bin-win-cuda-12.4-x64.zip", "cudart.zip", 391443627, "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6")]
+VULKAN = [(LLAMA + "llama-b13605-bin-win-vulkan-x64.zip", "llama.zip", 31132342, "bd759724743a8cdcada1f6ba3fc907b1930265446ed9bf53bba328decd2670d4")]
+GEMMA4 = "https://huggingface.co/lmstudio-community/gemma-4-E4B-it-GGUF/resolve/99210a71094c6aa8559f764e0cadedd7d89de94d/"
+E2B = [(GEMMA + "gemma-4-E2B-it-Q4_K_M.gguf", "gemma-4-E2B-it-Q4_K_M.gguf", 3427880384, "71e6e8cb64a76da1a734fb8f6ba389d2784950d9902f5e87244fca0a15190c94"),
+         (GEMMA + "mmproj-gemma-4-E2B-it-BF16.gguf", "mmproj-gemma-4-E2B-it-BF16.gguf", 986833248, "04125f8e2a1135824e48064c32157356704e6681a9f3af669af321a3c70c39d7")]
+E4B = [(GEMMA4 + "gemma-4-E4B-it-Q4_K_M.gguf", "gemma-4-E4B-it-Q4_K_M.gguf", 5335291936, "0ffb122c8b6921f13cbc34186e052524d0b5803b17f4867b7197a561400b3770"),
+       (GEMMA4 + "mmproj-gemma-4-E4B-it-BF16.gguf", "mmproj-gemma-4-E4B-it-BF16.gguf", 991551840, "bdfc4935857658dfdc8d1adebfa3897c2fec8b3323410f4f73ade36d6efa02be")]
+MODELS = {"e2b": E2B, "e4b": E4B}
+KEYS = {"e2b": "google/gemma-4-e2b", "e4b": "google/gemma-4-e4b"}
+UV = ("https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip", "uv.zip", 15809813, "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f")
+VOICE = [(KOKORO + "kokoro-v1.0.int8.onnx", "kokoro-v1.0.int8.onnx", 92361271, "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb"),
+         (KOKORO + "voices-v1.0.bin", "voices-v1.0.bin", 28214398, "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d")]
+VOICE_PACKAGES = ["kokoro-onnx==0.6.1", "onnxruntime==1.32.0"]
+PYTHON_MB = 90          # the voice's own Python and packages, which uv downloads itself
+# Room on the disk beyond the download itself. A zip lies beside what comes out of it (CUDA's
+# libraries: twice the zip); uv keeps its downloads until the voice is in; and Windows wants some left.
+UNZIPPED, PYTHON_ROOM, SPARE = 3, 600 << 20, 1 << 30
+FULL = "the disk is full: make some room and press the button again, it carries on"
+
+
+class Stopped(Exception):
+    pass
+
+
+def nvidia():
+    """An NVIDIA card with its driver: then llama.cpp's CUDA build, else the one for any card."""
+    return (Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvcuda.dll").is_file()
+
+
+def hardware():
+    """The graphics card with the most memory of its own (as Windows' driver entries say), and the RAM, in GB."""
+    import ctypes
+    import winreg
+    card, vram = "", 0
+    cls = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    for i in range(16):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, f"{cls}\\{i:04d}") as k:
+                name = str(winreg.QueryValueEx(k, "DriverDesc")[0])
+                try:
+                    mem = winreg.QueryValueEx(k, "HardwareInformation.qwMemorySize")[0]
+                    mem = int.from_bytes(mem, "little") if isinstance(mem, bytes) else int(mem)     # some drivers write bytes
+                except (OSError, TypeError, ValueError):
+                    mem = 0
+        except OSError:
+            continue
+        if mem > vram or not card:
+            card, vram = name, mem
+
+    class Mem(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in "abcdefg"]
+    m = Mem(size=ctypes.sizeof(Mem))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+    return {"card": card, "vram": round(vram / 2**30, 1), "ram": -int(-m.a // 2**30)}      # Windows keeps a little of the 16 for itself
+
+
+def advice(hw):
+    """(the model for that PC, why). Measured only on 6 GB and 16 GB of RAM; the rest follows from the files' sizes."""
+    if hw["vram"] >= 7.5:
+        return "e4b", "your graphics card has room for the smarter one"
+    if hw["vram"] >= 4.5:
+        return "e2b", "it fits your graphics card whole, so it's quick"
+    if hw["ram"] >= 7:
+        return "e2b", "it will run mostly on the processor here, so answers take a while longer"
+    return "e2b", "it's the smaller one, but this PC is short of memory for it: it may be slow or not start"
+
+
+def move(a, b):
+    """A rename that waits for a virus scanner still looking at what just arrived."""
+    for i in range(20):
+        try:
+            return os.replace(a, b)
+        except PermissionError:
+            if i == 19:
+                raise
+            time.sleep(0.5)
+
+
+def full(e):
+    """Whether that error is a full disk."""
+    return isinstance(e, OSError) and (getattr(e, "winerror", 0) in (39, 112) or e.errno == errno.ENOSPC)
+
+
+def left(item, folder):
+    """The bytes of that file still to download: a stopped download carries on where it was."""
+    _, name, size, _ = item
+    done, part = folder / name, folder / (name + ".part")
+    if done.is_file() and done.stat().st_size == size:
+        return 0
+    have = part.stat().st_size if part.is_file() else 0
+    return size - have if have <= size else size
+
+
+def windows_certificates():
+    """Windows' own check of a site's certificate. Python's knows only the roots already on the
+    PC, and a new Windows fetches many of them when they're first needed. truststore comes with
+    huggingface_hub; None without it."""
+    try:
+        import truststore
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except Exception:
+        return None
+
+
+def fetch(item, folder, tell=lambda n: None, stop=lambda: False):
+    """One file into `folder`, checked. tell(bytes): how many more there are now (less, if it starts over)."""
+    url, name, size, sha = item
+    done, part = folder / name, folder / (name + ".part")
+    folder.mkdir(parents=True, exist_ok=True)
+    if done.is_file() and done.stat().st_size == size:
+        tell(size)
+        return done                      # it only gets this name once it has been checked
+    go, damaged, certs = 0, 0, None
+    while go < 5:                        # in a row: one that got a good bit further starts the count again
+        why = ""
+        have = part.stat().st_size if part.is_file() else 0
+        if have > size:
+            part.unlink()
+            have = 0
+        told = have
+        tell(have)
+        try:
+            if have < size:
+                req = urllib.request.Request(url, headers={"User-Agent": "buddy", **({"Range": f"bytes={have}-"} if have else {})})
+                with urllib.request.urlopen(req, timeout=30, context=certs) as r:
+                    if have and r.status != 206:         # no carrying on there: from the start
+                        tell(-have)
+                        told = 0
+                    with open(part, "ab" if told else "wb") as out:
+                        while chunk := r.read(1 << 20):
+                            if stop():
+                                raise Stopped
+                            out.write(chunk)
+                            told += len(chunk)
+                            tell(len(chunk))
+            if part.stat().st_size == size:
+                with open(part, "rb") as f:
+                    whole = hashlib.file_digest(f, "sha256").hexdigest() == sha
+                if whole:
+                    move(part, done)
+                    return done
+                part.unlink()
+                log.info("set up: %s arrived damaged, again", name)
+                damaged += 1
+                if damaged == 3:
+                    raise RuntimeError(f"{name} keeps arriving damaged. Try again later, or on another connection")
+            elif part.stat().st_size > size:
+                part.unlink()
+        except urllib.error.HTTPError as e:
+            e.close()
+            if e.code in (404, 410):
+                raise RuntimeError(f"{name} isn't at its address any more") from e
+            log.info("set up: %s: %s", name, e)
+            why = f"{urllib.parse.urlsplit(url).hostname} answers with an error ({e.code}). Try again later: it carries on where it was"
+        except (OSError, http.client.HTTPException) as e:
+            if full(e):
+                raise RuntimeError(FULL) from e
+            log.info("set up: %s: %s", name, e)
+            if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):
+                certs = certs or windows_certificates()
+                why = (f"the connection to {urllib.parse.urlsplit(url).hostname} can't be verified: is the PC's clock right? "
+                       "An antivirus or a company network can be in between, too")
+        tell(-told)
+        go = 0 if told - have > 1 << 20 else go + 1
+        for _ in range(4 * go):
+            if stop():
+                raise Stopped
+            time.sleep(0.5)
+    raise RuntimeError(why or "the download keeps failing: is the internet on? Pressing the button again carries on")
+
+
+def unpack(zips, to, check=lambda folder: None):
+    """All of them into one new folder, which takes `to`'s place once they're all in and `check` is happy."""
+    new = to.with_name(to.name + ".new")
+    shutil.rmtree(new, ignore_errors=True)
+    new.mkdir(parents=True)
+    for z in zips:
+        with zipfile.ZipFile(z) as f:
+            f.extractall(new)            # it drops ".." and drive letters itself
+    check(new)
+    shutil.rmtree(to, ignore_errors=True)
+    if to.exists():
+        raise RuntimeError("the old llama.cpp is still in use: quit Buddy, start it again and retry")
+    move(new, to)
+
+
+def run(cmd, env, stop, what):
+    p = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+    said = []
+    reader = threading.Thread(target=lambda: said.extend(p.stdout), daemon=True)
+    reader.start()
+    end = time.monotonic() + 900
+    while p.poll() is None:
+        if stop() or time.monotonic() > end:
+            p.kill()
+            if stop():
+                raise Stopped
+            raise RuntimeError(f"{what} took too long")
+        time.sleep(0.2)
+    reader.join(2)
+    if p.returncode:
+        log.info("set up: %s: %s", what, "".join(said)[-1500:])
+        raise RuntimeError(f"{what} didn't work (brain.log says why)")
+
+
+class Installer:
+    """The page's three parts: `chat` (llama.cpp and Gemma, together Buddy's own engine) and `voice`."""
+
+    def __init__(self, chat_there, ready, voice_there=lambda: False):
+        self.chat_there = chat_there       # () -> what answers already ("LM Studio"), else ""
+        self.voice_there = voice_there     # () -> a better voice than Windows' speaks already (in WSL)
+        self.ready = ready                 # (part) when one is in
+        self.thread = None
+        self.halt = threading.Event()
+        self.hw = hardware()
+        self.model = advice(self.hw)[0]    # what's being fetched, or was picked last
+        self.doing = self.error = ""
+        self.done = self.total = 0
+        self.speed = (0.0, 0)              # since when, and how much there was then
+        self.lock = threading.Lock()
+
+    def llama(self):
+        return CUDA if nvidia() else VULKAN
+
+    def need(self, part, model=None):
+        """What that part still has to download, as fetch() items."""
+        if part == "voice":
+            return [] if engine.kokoro() else [i for i in (UV, *VOICE)]
+        return ([] if engine.llama() else self.llama()) + [i for i in MODELS[model or self.model] if not engine.find(i[1])]
+
+    def bytes(self, part, model=None):
+        need = self.need(part, model)
+        return sum(i[2] for i in need) + (PYTHON_MB << 20 if part == "voice" and need else 0)
+
+    def room(self, parts):
+        """What has to be free on the disk: the rest of the downloads, and what's unpacked from them."""
+        need = SPARE
+        for p in parts:
+            items = self.need(p)
+            zips = [i for i in items if i[1].endswith(".zip")]
+            rest = sum(left(i, engine.OUR_KOKORO if p == "voice" else engine.OUR_MODELS) for i in items if i not in zips)
+            # The zips are gone again before the model comes.
+            need += sum(i[2] for i in zips) * UNZIPPED + max(sum(left(i, HOME / "downloads") for i in zips), rest)
+            need += PYTHON_ROOM if p == "voice" and items else 0
+        return need
+
+    def busy(self):
+        return bool(self.thread and self.thread.is_alive())
+
+    def state(self):
+        there = self.chat_there()
+        per = 0
+        if self.busy() and self.speed[0] and time.monotonic() - self.speed[0] > 3:
+            per = max(0, (self.done - self.speed[1]) / (time.monotonic() - self.speed[0]))
+        return {"busy": self.busy(), "doing": self.doing, "error": self.error, "done": self.done, "total": self.total,
+                "left_s": round((self.total - self.done) / per) if per > 1e4 and self.total > self.done else None,
+                "chat": there, "voice": "ready" if engine.kokoro() or self.voice_there() else "", "nvidia": nvidia(),
+                "hw": self.hw, "advice": advice(self.hw), "model": self.model,
+                "chat_bytes": {m: self.bytes("chat", m) for m in MODELS}, "voice_bytes": self.bytes("voice")}
+
+    def start(self, parts, model=None):
+        with self.lock:
+            if self.busy():
+                return
+            if model in MODELS:
+                self.model = model
+            parts = [p for p in ("chat", "voice") if p in parts and self.need(p) or p == "chat" and p in parts and not self.chat_there()]
+            if not parts:
+                raise ValueError("that's all there already")
+            room = self.room(parts)
+            HOME.mkdir(parents=True, exist_ok=True)
+            free = shutil.disk_usage(HOME).free
+            if free < room:
+                raise ValueError(f"that needs {room / 1e9:.1f} GB free on {HOME.drive or 'the disk'}, and there are {free / 1e9:.1f}")
+            self.halt.clear()
+            self.error, self.doing, self.done = "", "starting", 0
+            self.total = sum(self.bytes(p) for p in parts)
+            self.speed = (0.0, 0)
+            self.thread = threading.Thread(target=self.work, args=(parts,), name="set up", daemon=True)
+            self.thread.start()
+
+    def stop(self):
+        self.halt.set()
+
+    def tell(self, n):
+        self.done += n
+        if not self.speed[0] or n < 0 or n > 2 << 20:     # what was there already isn't speed
+            self.speed = (time.monotonic(), self.done)
+
+    def get(self, item, folder, what):
+        self.doing = what
+        return fetch(item, folder, self.tell, self.halt.is_set)
+
+    def work(self, parts):
+        try:
+            for p in parts:
+                log.info("set up: %s", p)
+                getattr(self, p)()
+                self.ready(p)
+                log.info("set up: %s is ready", p)
+            self.doing = ""
+        except Stopped:
+            self.doing = ""
+            log.info("set up: stopped")
+        except Exception as e:
+            log.exception("set up")
+            self.doing, self.error = "", FULL if full(e) else str(e)
+
+    def starts(self, folder):
+        """Whether that llama-server runs here at all, before it counts as installed: with a DLL
+        missing (Microsoft's C++ runtime) the page said it was ready, and no answer ever came."""
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        before = k32.SetErrorMode(1)           # no window from Windows about the DLL: the page says it
+        try:
+            run([str(folder / engine.EXE), "--version"], dict(os.environ), self.halt.is_set, "llama.cpp's check")
+        except (OSError, RuntimeError) as e:
+            log.info("set up: llama.cpp doesn't start: %s", e)
+            raise RuntimeError("llama.cpp doesn't start on this PC. Often Microsoft's Visual C++ runtime is missing: install "
+                               "https://aka.ms/vs/17/release/vc_redist.x64.exe and press the button again") from e
+        finally:
+            k32.SetErrorMode(before)
+
+    def chat(self):
+        zips = HOME / "downloads"
+        if not engine.llama():
+            got = [self.get(i, zips, "llama.cpp, the engine") for i in self.llama()]
+            self.doing = "unpacking llama.cpp"
+            unpack(got, engine.OUR_LLAMA, self.starts)
+            shutil.rmtree(zips, ignore_errors=True)
+        for i in MODELS[self.model]:
+            if not engine.find(i[1]):
+                self.get(i, engine.OUR_MODELS, f"Gemma 4 {self.model.upper()}, the model" if "mmproj" not in i[1] else "Gemma's eyes, for pictures")
+
+    def voice(self):
+        to, zips = engine.OUR_KOKORO, HOME / "downloads"
+        uv = HOME / "uv" / "uv.exe"
+        z = self.get(UV, zips, "the voice's Python")
+        unpack([z], uv.parent)
+        for i in VOICE:
+            self.get(i, to, "Kokoro, the voice")
+        self.doing = "setting up the voice (a minute or two)"
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("UV_", "PYTHON", "VIRTUAL_ENV", "PIP_"))}
+        env.update(UV_PYTHON_INSTALL_DIR=str(HOME / "python"), UV_CACHE_DIR=str(zips / "uv"), UV_NO_CONFIG="1",
+                   UV_PYTHON_INSTALL_BIN="0", UV_PYTHON_INSTALL_REGISTRY="0")
+        venv = to / ".venv"
+        shutil.rmtree(venv, ignore_errors=True)
+        run([str(uv), "venv", "-q", "--python", "3.12", "--managed-python", str(venv)], env, self.halt.is_set, "the voice's Python")
+        run([str(uv), "pip", "install", "-q", "--link-mode", "copy", "--python", str(venv / "Scripts" / "python.exe"), *VOICE_PACKAGES],
+            env, self.halt.is_set, "the voice's packages")
+        run([str(venv / "Scripts" / "python.exe"), "-I", "-c", "import kokoro_onnx"], env, self.halt.is_set, "the voice's check")
+        (to / engine.KOKORO_OK).write_text("\n".join(VOICE_PACKAGES), encoding="utf-8")
+        self.tell(PYTHON_MB << 20)
+        z.unlink(missing_ok=True)                    # not the whole folder: half a llama.cpp may be waiting in it
+        shutil.rmtree(zips / "uv", ignore_errors=True)

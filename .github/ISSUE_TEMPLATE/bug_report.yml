@@ -1,0 +1,66 @@
+name: Something doesn't work
+description: Buddy won't install, start, answer, speak, or does the wrong thing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling me. `docs/HELP.md` has the likeliest problems, in case yours is one of them.
+
+        **This page is public.** Buddy's logs have parts of your chats, your Windows user name and names of your files in them. Please read what you paste, and take out anything personal. Never post `discord_token.txt`, `secrets.h` or `config.json`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what it did instead. Its exact words help.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where?
+      options:
+        - Installing (Start Buddy)
+        - Set up (downloading the model or the voice)
+        - Chat
+        - Voice or microphone
+        - Live talk
+        - Pictures
+        - The pet on the screen
+        - Using apps, typing, music
+        - Memory
+        - Discord
+        - The desk buddy (ESP32)
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: pc
+    attributes:
+      label: Your PC
+      description: Set up in Buddy's window shows the card and the RAM.
+      placeholder: |
+        Windows 11 24H2
+        NVIDIA RTX 3060, 6 GB
+        16 GB of RAM
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: What does it think with?
+      placeholder: Set up's Gemma 4 E2B, LM Studio with ..., Ollama with ...
+  - type: textarea
+    id: log
+    attributes:
+      label: The log around that time
+      description: |
+        A few lines are enough. `brain\brain.log`; for live talk `live_talk.log`, for the model `engine.log`, for the voice `kokoro.log`. Read them first and take out what's personal.
+      render: text
+  - type: checkboxes
+    id: read
+    attributes:
+      label: Before you send it
+      options:
+        - label: I've read what I pasted, and there's nothing personal or secret in it.
+          required: true

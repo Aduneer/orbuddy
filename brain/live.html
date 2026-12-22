@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>buddy</title>
+<link rel="stylesheet" href="/katex/katex.min.css">
+<script src="/katex/katex.min.js"></script>
+<script src="/plot.js"></script>
+<style>
+  /* The buddy dashboard's palette (dashboard/dashboard.html), in glass. */
+  :root {
+    --bg: #0c0d10; --fg: #ebe8e4; --mut: #8b909a; --acc: #b48cff; --acc2: #8ecbff; --warn: #ffb454; --ok: #7ee0a1;
+    --soft: rgba(235,232,228,.62); --faint: rgba(235,232,228,.34);
+    --side: 340px;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--font); overflow: hidden; }
+  #hat { position: fixed; pointer-events: none; }
+  canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+  /* ---------- liquid glass ---------- */
+  .glass {
+    position: relative; border-radius: 22px;
+    background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.03));
+    backdrop-filter: blur(22px) saturate(180%) brightness(1.05);
+    -webkit-backdrop-filter: blur(22px) saturate(180%) brightness(1.05);
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.45), inset 0 -1px 1px rgba(255,255,255,.06),
+                inset 0 0 0 .6px rgba(255,255,255,.15), 0 18px 50px rgba(0,0,0,.4);
+  }
+  .glass::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(130% 70% at 18% -18%, rgba(255,255,255,.24), transparent 52%),
+                radial-gradient(90% 60% at 105% 125%, rgba(255,255,255,.08), transparent 60%);
+    mix-blend-mode: screen;
+  }
+
+  /* ---------- top bar ---------- */
+  #status { position: fixed; top: 22px; left: 24px; display: flex; align-items: center; gap: 11px; padding: 10px 18px 10px 14px; border-radius: 99px; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--acc2); box-shadow: 0 0 14px var(--acc2); transition: background .4s, box-shadow .4s; }
+  #status .name { font-weight: 600; }
+  #status .st { color: var(--soft); font-size: 14px; }
+  #status .model { color: var(--mut); font-size: 12.5px; padding-left: 11px; border-left: 1px solid rgba(255,255,255,.14); }
+  #dock { position: fixed; top: 22px; right: 24px; display: flex; gap: 4px; padding: 6px; border-radius: 99px; align-items: center; }
+  .tg { appearance: none; border: 0; cursor: pointer; font: 500 13px var(--font); color: var(--fg); background: transparent;
+        padding: 9px 14px; border-radius: 99px; display: flex; gap: 8px; align-items: center; transition: background .25s, color .25s; }
+  .tg:hover { background: rgba(255,255,255,.08); }
+  .tg.off { color: var(--faint); }
+  .tg svg { width: 16px; height: 16px; }
+  #tmem { display: none; }
+  #who { position: relative; } #twho b { font-weight: 600; } #twho svg { width: 13px; height: 13px; opacity: .6; } #twho.wait { animation: breathe 1.2s ease-in-out infinite; }
+  #whos { display: none; position: absolute; top: calc(100% + 12px); right: 0; min-width: 190px; max-height: 60vh; overflow: auto; padding: 6px; z-index: 30; background: rgba(24,23,34,.94); }
+  #whos.on { display: grid; animation: fadein .15s; }
+  #whos button { appearance: none; border: 0; cursor: pointer; font: 500 13.5px var(--font); color: var(--soft); background: none; text-align: left; padding: 9px 14px; border-radius: 14px; }
+  #whos button:hover, #whos button:focus-visible { background: rgba(255,255,255,.09); outline: 0; } #whos button.on { color: #fff; background: rgba(180,140,255,.24); }
+  .seg { display: flex; padding: 3px; border-radius: 99px; background: rgba(0,0,0,.25); box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
+  .seg button { appearance: none; border: 0; cursor: pointer; font: 500 13px var(--font); color: var(--soft); background: transparent; padding: 7px 14px; border-radius: 99px; transition: all .3s; }
+  .seg button.on { color: #14121a; background: linear-gradient(180deg, #fff, #e6e0f2); box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+  .seg button.wait { animation: breathe 1.2s ease-in-out infinite; }
+  .seg button:disabled { opacity: .35; cursor: default; }
+  @keyframes breathe { 50% { opacity: .45; } }
+  .sep { width: 1px; height: 22px; background: rgba(255,255,255,.14); margin: 0 4px; }
+
+  /* ---------- next-token pills, over the orb ---------- */
+  #pills { position: fixed; inset: 0; pointer-events: none; }
+  .pill { position: absolute; transform: translate(-50%, -50%); padding: 7px 14px 8px; border-radius: 99px; text-align: center; white-space: nowrap;
+          transition: left .35s cubic-bezier(.2,.8,.2,1), top .35s cubic-bezier(.2,.8,.2,1), opacity .35s, font-size .35s; }
+  .pill .w { font-weight: 500; }
+  .pill .p { display: block; height: 2px; margin-top: 5px; border-radius: 2px; background: linear-gradient(90deg, var(--acc2), var(--acc)); transform-origin: left; transition: transform .35s; }
+  .pill.end .w { color: var(--ok); }
+  .pill.phrase .w { display: inline-block; max-width: 230px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+  .pill .pct { margin-left: 8px; font-size: 11px; color: var(--mut); font-weight: 500; }
+  .pill.end .p { background: var(--ok); }
+
+  /* ---------- the conversation, under the orb ---------- */
+  #stage { position: fixed; left: var(--side); right: var(--side); top: calc(54vh + 26px); bottom: 26px;
+           display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  #words { flex: none; text-align: center; font-weight: 300; font-size: clamp(22px, 2.5vw, 38px); line-height: 1.22; letter-spacing: -.01em;
+           text-shadow: 0 2px 24px rgba(0,0,0,.5); transition: font-size .45s cubic-bezier(.2,.8,.2,1), opacity .45s; }
+  #words.asked { font-size: clamp(16px, 1.45vw, 21px); opacity: .7; }
+  #words .h { display: inline-block; animation: in .45s cubic-bezier(.2,.8,.2,1) both; white-space: pre; }
+  #words .h.old { animation: none; }
+  @keyframes in { from { opacity: 0; filter: blur(10px); transform: translateY(8px); } }
+  #words .next { color: var(--acc2); font-weight: 400; text-shadow: 0 0 22px rgba(142,203,255,.55); }
+  #words .rest { color: var(--fg); }
+  #words .said { font-weight: 400; background: linear-gradient(90deg, #ffd8a8, var(--warn), #ffd8a8); background-size: 200% 100%;
+                 -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 2.4s linear infinite, in .5s both; }
+  @keyframes sheen { to { background-position: -200% 0; } }
+  #answer { flex: 0 1 auto; min-height: 0; overflow-y: auto; width: 100%; max-width: 760px; padding: 16px 24px; font-size: 18px; line-height: 1.55;
+            color: #f5ece2; opacity: 0; transform: translateY(10px); transition: opacity .45s, transform .45s cubic-bezier(.2,.8,.2,1); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+  #answer.on { opacity: 1; transform: none; }
+  /* the answer it has ready before you've finished asking */
+  #pre { flex: none; max-width: 700px; text-align: center; font-size: 15px; line-height: 1.45; color: rgba(235,232,228,.55);
+         opacity: 0; transform: translateY(-6px); transition: opacity .35s, transform .35s; pointer-events: none; }
+  #pre.on { opacity: 1; transform: none; }
+  #pre .tag { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; padding: 2px 9px; border-radius: 99px;
+              font: 600 10px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--acc);
+              background: rgba(180,140,255,.12); box-shadow: inset 0 0 0 1px rgba(180,140,255,.28); vertical-align: 2px; }
+  #pre .tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 10px var(--acc); animation: blip 1.1s ease-in-out infinite; }
+  @keyframes blip { 50% { opacity: .25; } }
+  /* what it did on the buddy, as it does it */
+  #did { flex: none; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; min-height: 0; }
+  #did .c { display: inline-flex; align-items: center; gap: 9px; padding: 8px 16px 8px 11px; border-radius: 99px; font-size: 14px;
+            animation: pop .7s cubic-bezier(.2,1.4,.3,1) both; transition: opacity 1.2s, filter 1.2s; }
+  #did .c svg { width: 18px; height: 18px; color: var(--acc2); filter: drop-shadow(0 0 6px rgba(142,203,255,.8)); }
+  #did .c b { font-weight: 600; letter-spacing: .02em; } #did .c span { color: var(--soft); }
+  #did .c.bad svg { color: #ff9a9a; filter: drop-shadow(0 0 6px rgba(255,120,120,.7)); }
+  #did .c::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+                   box-shadow: 0 0 0 1px rgba(142,203,255,.55), 0 0 26px rgba(142,203,255,.35); animation: ring 1.6s ease-out both; }
+  #did .c.gone { opacity: 0; filter: blur(6px); }
+  @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.8); filter: blur(8px); } }
+  @keyframes ring { from { opacity: 1; } to { opacity: 0; } }
+  #pre .t { font-style: italic; }
+  #pre .g { color: var(--acc2); opacity: .7; font-style: normal; }
+  /* karaoke: words light up as they're said */
+  #answer .w { opacity: .42; transition: opacity .25s, text-shadow .25s, color .25s; animation: in .5s both; }
+  #answer .w.said { opacity: 1; }
+  #answer .w.now { color: #fff; text-shadow: 0 0 18px rgba(255,180,84,.75); }
+  #answer.all .w { opacity: 1; }
+  /* math, typeset by KaTeX (served from brain/katex, so it works offline) */
+  .katex { font-size: 1.08em; }
+  #answer .w.m .katex { text-shadow: none; }
+  #answer .w.m.now { filter: drop-shadow(0 0 10px rgba(255,180,84,.6)); }
+  .katex-display { margin: .35em 0; overflow-x: auto; overflow-y: hidden; }
+  #memlist .katex { font-size: 1em; }
+
+  /* ---------- left: how it's doing ---------- */
+  #stats { position: fixed; left: 24px; top: 86px; width: 290px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .row { display: flex; align-items: center; gap: 14px; }
+  .ring { position: relative; width: 54px; height: 54px; flex: none; }
+  .ring svg { width: 54px; height: 54px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 4; stroke-linecap: round; }
+  .ring .bg { stroke: rgba(255,255,255,.10); }
+  .ring .fg { stroke: url(#grad); transition: stroke-dasharray .5s cubic-bezier(.2,.8,.2,1); }
+  #rend .fg { stroke: var(--ok); }
+  .ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; }
+  .row .l { font-size: 14px; }
+  .row .s { font-size: 12px; color: var(--mut); }
+  #phases { margin: -4px 0 2px 68px; }
+  #phases .bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.08); }
+  #phases .bar i { display: block; height: 100%; transition: flex-grow .5s cubic-bezier(.2,.8,.2,1); }
+  #phases .k { display: flex; gap: 10px; margin-top: 5px; font-size: 11px; color: var(--mut); }
+  #phases .k b { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; }
+  #counts { border-top: 1px solid rgba(255,255,255,.09); padding-top: 12px; font-size: 13px; color: var(--soft); line-height: 1.9; }
+  #counts b { color: var(--fg); font-weight: 600; display: inline-block; min-width: 26px; }
+
+  /* ---------- right: memory ---------- */
+  #mem { position: fixed; right: 24px; top: 86px; bottom: 24px; width: 290px; padding: 16px 6px 16px 18px; display: flex; flex-direction: column; }
+  #mem .t { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--soft); margin: 0 12px 8px 0; }
+  #mem .t button { appearance: none; border: 0; cursor: pointer; font: 500 12px var(--font); color: var(--mut); background: rgba(255,255,255,.06);
+                   padding: 4px 10px; border-radius: 99px; margin-left: 8px; transition: color .2s, background .2s; }
+  #mem .t button:hover { color: var(--fg); background: rgba(255,255,255,.12); }
+  #memlist { flex: 1; overflow-y: auto; padding-right: 12px; font-size: 14px; line-height: 1.45; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent;
+             mask-image: linear-gradient(to bottom, transparent, #000 36px); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 36px); }
+  #memlist .you { color: var(--acc2); margin-top: 14px; }
+  #memlist .it { color: var(--fg); opacity: .88; }
+  #memlist .turn { transition: opacity .6s; }
+  #memlist .turn.gone { opacity: .32; }
+  #memfill { height: 3px; margin: -2px 12px 10px 0; border-radius: 2px; background: rgba(255,255,255,.07); overflow: hidden; }
+  #memfill i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--acc2), var(--acc)); transition: width .6s; }
+  #memlist .empty { color: var(--mut); margin-top: 40px; text-align: center; }
+
+  @media (max-width: 1180px) {
+    :root { --side: 24px; }
+    #stats { display: none; }
+    #tmem { display: flex; }
+    #mem { display: none; z-index: 5; }
+    #mem.open { display: flex; }
+  }
+  /* ---------- Stop, and how far along it is ---------- */
+  #stop { position: fixed; left: 50%; bottom: 26px; z-index: 8; display: flex; align-items: center; gap: 9px; padding: 9px 16px 9px 13px;
+          border-radius: 99px; border: 0; cursor: pointer; font: 500 13.5px var(--font); color: var(--fg);
+          transform: translate(-50%, 24px) scale(.9); opacity: 0; pointer-events: none; transition: transform .45s cubic-bezier(.2,.9,.2,1), opacity .35s, color .2s; }
+  #stop.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  #stop:hover { color: #ffc9c9; }
+  #stop i { width: 10px; height: 10px; border-radius: 2.5px; background: currentColor; }
+  #stop kbd { font: 500 10.5px var(--font); color: var(--mut); border: 1px solid rgba(255,255,255,.16); border-radius: 5px; padding: 1px 5px; }
+  #aprog, #bprog { position: absolute; left: 14px; right: 14px; bottom: 6px; height: 2px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.07); opacity: 0; transition: opacity .3s; }
+  #aprog i, #bprog i { display: block; height: 100%; width: 0; border-radius: 2px; background: linear-gradient(90deg, var(--acc2), var(--warn)); transition: width .35s; }
+  #aprog.on, #bprog.on { opacity: 1; }
+  #aprog.wait i, #bprog.wait i { width: 30% !important; animation: slide 1.3s cubic-bezier(.45,0,.55,1) infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  #answer.cut { opacity: .55; transition: opacity .4s; }
+  #bprog { position: relative; left: 0; right: 0; bottom: 0; margin: 8px 2px 0; }
+  #aprog { position: relative; left: 0; right: 0; bottom: 0; width: min(520px, 70%); margin: 10px auto 0; flex: none; }
+
+  /* ---------- bottom left: the whiteboard it draws on ---------- */
+  #board { position: fixed; left: 24px; bottom: 24px; width: var(--bw, 290px); padding: 12px; z-index: 6;
+           transform: translateX(calc(-100% - 48px)); opacity: 0; transition: transform .7s cubic-bezier(.2,.9,.2,1), opacity .5s; }
+  #board.open { transform: none; opacity: 1; }
+  #board.big { z-index: 30; box-shadow: inset 0 1px 1px rgba(255,255,255,.45), 0 30px 90px rgba(0,0,0,.65); }
+  #board.sizing { transition: none; user-select: none; }
+  /* its top right corner: drag to size it (bottom left stays put) */
+  #bgrip { position: absolute; right: -4px; top: -4px; width: 16px; height: 16px; cursor: nesw-resize; z-index: 2; touch-action: none; }
+  #bgrip::after { content: ""; position: absolute; right: 5px; top: 5px; width: 7px; height: 7px; border-top: 2px solid var(--mut);
+                  border-right: 2px solid var(--mut); border-top-right-radius: 4px; opacity: .55; transition: opacity .2s, border-color .2s; }
+  #board:hover #bgrip::after, #board.sizing #bgrip::after { opacity: 1; border-color: var(--acc2); }
+  #bsvg .ax text { font-size: 8.5px; }
+  #board .bt { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--soft); margin: 0 2px 9px; }
+  #board .bdot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--acc2); box-shadow: 0 0 10px var(--acc2); }
+  #board.busy .bdot { background: var(--warn); box-shadow: 0 0 12px var(--warn); animation: blip 1s infinite; }
+  #btitle { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bstate { font-size: 11.5px; color: var(--mut); white-space: nowrap; }
+  #board .bt button { appearance: none; border: 0; cursor: pointer; color: var(--mut); background: rgba(255,255,255,.06); width: 24px; height: 24px;
+                      border-radius: 50%; display: grid; place-items: center; transition: color .2s, background .2s; flex: none; }
+  #board .bt button:hover { color: var(--fg); background: rgba(255,255,255,.14); }
+  #board .bt button svg { width: 13px; height: 13px; }
+  #board.big .bt { font-size: 15px; } #board.big #blegend { font-size: 16px; }
+  #bwrap { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid rgba(142,203,255,.12);
+           background: radial-gradient(120% 90% at 30% 0%, rgba(60,80,160,.35), transparent 60%), rgba(8,11,26,.72); }
+  #bsvg { display: block; width: 100%; aspect-ratio: 320 / 220; }
+  #bsvg text { font-family: var(--font); }
+  #bgrid line { stroke: rgba(142,203,255,.06); stroke-width: .6; }
+  #bsvg .ax line { stroke: rgba(235,232,228,.38); stroke-width: .9; }
+  #bsvg .ax text { fill: rgba(235,232,228,.55); font-size: 8.5px; }
+  #bsvg .d { stroke-dasharray: var(--len) var(--len); animation: drawin var(--t) cubic-bezier(.5,0,.3,1) both, fillin .7s ease-out both;
+             animation-delay: 0s, calc(var(--t) * .6); }
+  #bsvg text.d { animation: textin .6s ease-out both; }
+  #bsvg .curve { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 4px currentColor); }
+  @keyframes drawin { from { stroke-dashoffset: var(--len); } }
+  @keyframes fillin { from { fill-opacity: 0; } }
+  @keyframes textin { from { opacity: 0; filter: blur(6px); } }
+  #bscan { position: absolute; left: 0; right: 0; top: 0; height: 40%; pointer-events: none; opacity: 0;
+           background: linear-gradient(180deg, transparent, rgba(142,203,255,.10) 85%, rgba(142,203,255,.55) 100%); }
+  #bimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: 10px; display: none;
+    opacity: 0; filter: blur(14px) saturate(.6); transition: opacity .9s ease, filter 1.4s ease; cursor: zoom-in; }
+  #bimg.on { display: block; } #bimg.in { opacity: 1; filter: none; }
+  #board.busy #bscan { animation: scan 1.8s cubic-bezier(.4,0,.6,1) infinite; }
+  @keyframes scan { 0% { transform: translateY(-100%); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(250%); opacity: 0; } }
+  #bempty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; font-size: 13px; color: var(--mut); line-height: 1.6; }
+  #blegend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 9px 2px 0; font-size: 13px; }
+  #blegend:empty { display: none; }
+  #blegend > span { display: inline-flex; align-items: center; gap: 7px; }   /* not KaTeX's own spans */
+  #blegend i { width: 14px; height: 3px; border-radius: 2px; }
+  #btab { position: fixed; left: 0; bottom: 34px; z-index: 6; display: flex; align-items: center; gap: 7px; padding: 10px 14px 10px 12px;
+          border-radius: 0 16px 16px 0; cursor: pointer; border: 0; font: 500 13px var(--font); color: var(--soft);
+          transition: transform .5s cubic-bezier(.2,.9,.2,1), color .2s; }
+  #btab:hover { color: var(--fg); }
+  #btab svg { width: 15px; height: 15px; }
+  #btab.hide { transform: translateX(-110%); }
+  @media (max-width: 700px) { #board { left: 10px; right: 10px; width: auto; bottom: 10px; } }
+
+  /* ---------- bottom: the chat bar, for typing instead of talking ---------- */
+  #chat { position: fixed; left: 50%; bottom: 26px; z-index: 9; width: min(640px, calc(100vw - 48px)); display: flex; align-items: center; gap: 6px;
+          padding: 6px 6px 6px 20px; border-radius: 99px; margin: 0;
+          transform: translate(-50%, 28px) scale(.96); opacity: 0; pointer-events: none; transition: transform .45s cubic-bezier(.2,.9,.2,1), opacity .35s; }
+  #chat.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  #chatbox { position: relative; flex: 1; min-width: 0; }
+  #chatin, #chatghost { font: 400 16px/1.4 var(--font); padding: 8px 0; letter-spacing: normal; }
+  #chatin { position: relative; width: 100%; appearance: none; border: 0; outline: 0; background: transparent; color: var(--fg); caret-color: var(--acc2); }
+  /* its guess of how you'll finish, after what you've typed: Tab takes it */
+  #chatghost { position: absolute; inset: 0; white-space: pre; overflow: hidden; pointer-events: none; color: transparent; }
+  #chatghost b { font-weight: 400; color: var(--acc2); opacity: .5; }
+  #chatghost kbd { margin-left: 8px; vertical-align: 1px; }
+  #chatin::placeholder { color: var(--faint); }
+  #chat .tg { padding: 9px 12px; color: var(--acc2); }
+  #chat .tg:disabled { color: var(--faint); cursor: default; }
+  #chat kbd { font: 500 10.5px var(--font); color: var(--mut); border: 1px solid rgba(255,255,255,.16); border-radius: 5px; padding: 1px 5px; }
+  /* while it's open, Stop and the conversation make room above it */
+  #stop, #stage { transition: transform .45s cubic-bezier(.2,.9,.2,1), opacity .35s, color .2s, bottom .45s cubic-bezier(.2,.9,.2,1); }
+  body.typing #stop { bottom: 92px; }
+  body.typing #stage { bottom: 92px; }
+
+  #ended { position: fixed; inset: 0; display: none; place-items: center; z-index: 50; background: rgba(5,6,9,.55); backdrop-filter: blur(8px); }
+  #ended.on { display: grid; animation: fadein .6s ease; }
+  #ended .glass { padding: 26px 30px; border-radius: 22px; max-width: 420px; text-align: center; display: grid; gap: 8px; }
+  #ended b { font-size: 20px; font-weight: 650; } #ended span { color: var(--soft); font-size: 14px; }
+  #tend:hover { color: #ffb4b4; }
+  @keyframes fadein { from { opacity: 0 } }
+  @media (max-width: 1000px) { .tg span, #status .model { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<img id="hat" alt="" hidden>
+
+<div id="status" class="glass"><div id="dot"></div><span class="name">buddy</span><span class="st" id="st">connecting</span><span class="model" id="model"></span></div>
+
+<div id="dock" class="glass">
+  <button class="tg" id="tvoice" title="Mute the voice: words only">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span>Voice</span></button>
+  <button class="tg" id="tmic" title="Stop listening">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Mic</span></button>
+  <button class="tg" id="tmem" title="Show what it remembers">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5h14v10H9l-4 4z"/></svg><span>Memory</span></button>
+  <div class="sep"></div>
+  <div id="who"><button class="tg" id="twho" title="Who it is (or just say &quot;switch to Noir&quot;)" aria-haspopup="true" aria-expanded="false"><b></b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10l5 5 5-5"/></svg></button><div id="whos" class="glass" role="menu"></div></div>
+  <div class="seg"><button data-v="lewis" id="vkokoro">Lewis</button><button data-v="caramel">Caramel</button></div>
+  <div class="sep"></div>
+  <button class="tg" id="tend" title="End live talk: the graphics card goes back to the buddy's brain">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg><span>End</span></button>
+</div>
+<div id="ended"><div class="glass"><b>Live talk ended</b><span>The graphics card is the buddy's brain's again. Start it from the tray, the settings window or the dashboard.</span></div></div>
+
+<div id="pills"></div>
+<div id="stage"><div id="words"></div><div id="pre"><span class="tag"><i></i>answer ready</span><span class="t"></span></div><div id="did"></div><div id="answer" class="glass"></div><div id="aprog"><i></i></div></div>
+<button id="stop" class="glass" title="Stop what it's doing: the answer, its voice, a drawing"><i></i>Stop<kbd>Esc</kbd></button>
+<form id="chat" class="glass" autocomplete="off"><div id="chatbox"><div id="chatghost"></div><input id="chatin" maxlength="2000" spellcheck="true" placeholder="Type to it" aria-label="Type to it"></div>
+  <kbd>Enter</kbd><button class="tg" id="chatgo" type="submit" title="Send (Enter)" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button></form>
+
+<div id="stats" class="glass">
+  <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="grad" x1="0" x2="1"><stop offset="0" stop-color="#8ecbff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs></svg>
+  <div class="row"><div class="ring" id="rlat"><svg viewBox="0 0 54 54"><circle class="bg" cx="27" cy="27" r="23"/><circle class="fg" cx="27" cy="27" r="23" stroke-dasharray="0 999"/></svg><b>–</b></div>
+    <div><div class="l">First sound</div><div class="s">after you stop talking</div></div></div>
+  <div id="phases"><div class="bar"><i id="ph-end" style="flex-grow:0;background:var(--acc2)"></i><i id="ph-think" style="flex-grow:0;background:var(--acc)"></i><i id="ph-voice" style="flex-grow:0;background:var(--warn)"></i></div>
+    <div class="k"><span><b style="background:var(--acc2)"></b>you stopped</span><span><b style="background:var(--acc)"></b>words</span><span><b style="background:var(--warn)"></b>voice</span></div></div>
+  <div class="row"><div class="ring" id="racc"><svg viewBox="0 0 54 54"><circle class="bg" cx="27" cy="27" r="23"/><circle class="fg" cx="27" cy="27" r="23" stroke-dasharray="0 999"/></svg><b>–</b></div>
+    <div><div class="l">Next word right</div><div class="s">guessed before you said it</div></div></div>
+  <div class="row"><div class="ring" id="rend"><svg viewBox="0 0 54 54"><circle class="bg" cx="27" cy="27" r="23"/><circle class="fg" cx="27" cy="27" r="23" stroke-dasharray="0 999"/></svg><b>–</b></div>
+    <div><div class="l">Sure you're done</div><div class="s">ends your turn sooner</div></div></div>
+  <div id="counts"><div><b id="cfin">0</b>sentences finished for you</div><div><b id="chit">0</b>answers ready early</div><div><b id="cbar">0</b>times you cut in</div></div>
+</div>
+
+<div id="board" class="glass"><div id="bgrip" title="Drag to resize"></div>
+  <div class="bt"><span class="bdot"></span><span id="btitle">Whiteboard</span><span id="bstate"></span>
+    <button id="bstop" title="Stop drawing" style="display:none"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></button>
+    <button id="bbig" title="Make it big (drag the top right corner for any size)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path id="bbigp" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button>
+    <button id="bhide" title="Slide the whiteboard away"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+  <div id="bwrap"><svg id="bsvg" viewBox="0 0 320 220" preserveAspectRatio="xMidYMid meet"><g id="bgrid"></g><g id="bdraw"></g></svg><img id="bimg" alt=""><div id="bscan"></div>
+    <div id="bempty">Ask it to draw something:<br>"draw a house with the sun above it"<br>"plot sine of x"</div></div>
+  <div id="bprog"><i></i></div>
+  <div id="blegend"></div>
+</div>
+<button id="btab" class="glass" title="Show the whiteboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></svg>Board</button>
+
+<div id="mem" class="glass"><div class="t"><span>Memory</span><span><span id="memn"></span><button id="forget" title="Forget everything it remembers (also on disk)">Forget</button></span></div><div id="memfill" title="How full its memory is: past 100% the oldest turns are let go (dimmed)"><i></i></div><div id="memlist"><div class="empty">Nothing yet. Say something.</div></div></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+// Math between $ signs (or \( \), \[ \]): mathspeak.py's MATH, the same spans the voice says as words.
+const MATH = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g;
+function tex(src, display) {
+  if (!window.katex) return esc(src);
+  try { return katex.renderToString(src, { throwOnError: false, displayMode: display, output: 'html' }); }
+  catch (e) { return esc(src); }
+}
+// [kind, text, source] pieces of an answer: words, and formulas kept whole
+function pieces(text) {
+  const out = []; let at = 0;
+  for (const m of text.matchAll(MATH)) {
+    out.push(...text.slice(at, m.index).split(/\s+/).filter(Boolean).map(w => ['w', w, w]));
+    out.push(['m', m[1] ?? m[2] ?? m[3] ?? m[4], m[0], m[1] !== undefined || m[4] !== undefined]);
+    at = m.index + m[0].length;
+  }
+  out.push(...text.slice(at).split(/\s+/).filter(Boolean).map(w => ['w', w, w]));
+  return out;
+}
+const rich = text => pieces(text).map(p => p[0] === 'm' ? tex(p[1], p[3]) : esc(p[1])).join(' ');
+const NAMES = { listening: 'Listening', talking: 'Hearing you', thinking: 'Thinking', speaking: 'Speaking' };
+const OY = 0.36, OR = 0.18;          // the orb: centre at 36% of the height, radius 18% of it
+let state = 'listening', ctrl = {}, right = 0, total = 0, cfin = 0, chit = 0, cbar = 0;
+const SB = new Float32Array(12), SBT = new Array(12).fill(0);   // the sound's shape, and where it's heading
+const U = { mic: 0, voice: 0, think: 0, pend: 0, pulse: -10, warm: 0, micT: 0, voiceT: 0, thinkT: 0, warmT: 0, pendT: 0, ready: 0, readyT: 0 };
+
+// ------------------------------------------------------------------ the buddy's face: eyes.h, ported
+// Two rounded-rectangle eyes in OLED pixels (24x22, 22 px either side of the middle); each
+// expression is a target shape the current one eases toward, plus a carve-out.
+const SHAPE = { normal: [24, 22, 0, 0], focus: [26, 11, 0, 2], happy: [26, 20, 0, -1], sleepy: [24, 4, 0, 6],
+  sad: [22, 18, 0, 2], surprised: [28, 26, 0, 0], squint: [26, 8, 0, 1], wink: [25, 21, 0, 0], curious: [24, 22, 0, -1] };
+const CARVE = { happy: 1, focus: 2, sad: 3 };
+const F = { w: 24, h: 22, dx: 0, dy: 0, sx: 1, sy: 1, lookX: 0, lookY: 0, temp: null, tempUntil: 0,
+  nextBlink: 2000, blinkAt: -1, dbl: false, nextLook: 1500, glanceUntil: 0, talk: 0, unsure: false };
+function feel(expr, ms) { F.temp = expr; F.tempUntil = performance.now() + ms; }
+function baseExpr() {
+  if (ctrl.mic === false) return 'sleepy';
+  if (state === 'thinking') return 'focus';
+  if (state === 'talking' && F.unsure) return 'curious';
+  return 'normal';
+}
+function face(now, dt) {
+  const ex = now < F.tempUntil ? F.temp : baseExpr();
+  const t = SHAPE[ex], k = 1 - Math.pow(0.7, dt * 30);       // the firmware eases 0.3 a frame at 30 fps
+  // where it looks: down at your words while you talk, up and aside while it thinks,
+  // up at the guessed word for a moment, otherwise the odd glance around
+  let lx = F.lookX, ly = F.lookY;
+  if (now < F.glanceUntil) { lx = 0; ly = F.glanceY || -6; }
+  else if (state === 'talking') { lx = Math.max(-5, Math.min(5, (words.length - 6) * 0.8)); ly = 4; }
+  else if (state === 'thinking') { lx = 6; ly = -4; }
+  else if (now > F.nextLook) {
+    F.nextLook = now + 1200 + Math.random() * 3000;
+    const r = Math.random();
+    F.lookX = r < 0.45 ? 0 : (Math.random() * 14 - 7); F.lookY = r < 0.45 ? 0 : (Math.random() * 6 - 3);
+  }
+  F.w += (t[0] - F.w) * k; F.h += (t[1] - F.h) * k;
+  F.dx += (t[2] + lx - F.dx) * k; F.dy += (t[3] + ly - F.dy) * k;
+  // the voice: eyes open up and narrow a touch on each loud syllable, and lift (face.h)
+  const lvl = state === 'speaking' ? Math.min(1, U.voice * 1.4) : 0;
+  F.talk += (lvl - F.talk) * 0.5;
+  const syT = 1 + 0.22 * F.talk, sxT = 1 - 0.05 * F.talk;
+  F.sx += (sxT - F.sx) * 0.4; F.sy += (syT - F.sy) * 0.4;
+  // blinking, now and then twice
+  let b = 0;
+  if (ex !== 'sleepy') {
+    if (F.blinkAt < 0 && now > F.nextBlink) { F.blinkAt = now; F.dbl = Math.random() < 0.2; }
+    if (F.blinkAt >= 0) {
+      const p = (now - F.blinkAt) / 160;
+      if (p >= 1) {
+        if (F.dbl) { F.dbl = false; F.blinkAt = now + 90; } else { F.blinkAt = -1; F.nextBlink = now + 2200 + Math.random() * 3800; }
+      } else if (p > 0) b = Math.sin(Math.PI * p);
+    }
+  }
+  const w = F.w * F.sx, h = Math.max(1.5, F.h * F.sy * (1 - b)), y = F.dy - 2 * F.talk;
+  let hL = h, hR = h, yR = y, wR = w;
+  if (ex === 'curious') { hL = h * 1.08; hR = h * 0.62; yR = y + 2; }
+  if (ex === 'wink') { hR = 2.6; wR = w * 0.85; }
+  return { L: [-22 + F.dx, y, w, hL], R: [22 + F.dx, yR, wR, hR], carve: CARVE[ex] || 0,
+           mouth: F.talk > 0.03 ? [F.dx, y + 6, 8 + 4 * F.talk, 1 + 5 * F.talk] : [0, 0, 0, 0] };
+}
+
+// ------------------------------------------------------------------ the orb (WebGL)
+const cv = $('gl'), gl = cv.getContext('webgl', { antialias: false, premultipliedAlpha: false });
+const FS = `precision highp float;
+uniform vec2 res; uniform float t, mic, voice, think, pend, pulse, warm, carve, flow, ready;
+uniform float sb[12];      // the sound's shape: 12 bands, low to high
+uniform vec4 eL, eR, mouth;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.-2.*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), u.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), u.x), u.y); }
+float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++){ v += a*noise(p); p *= 2.03; a *= .5; } return v; }
+vec3 field(vec2 p){
+  vec3 c = vec3(.012,.012,.018);
+  float f1 = fbm(p*1.1 + vec2(t*.030, -t*.020));
+  float f2 = fbm(p*1.6 - vec2(t*.022, t*.031) + 4.);
+  vec3 blue = vec3(.22,.46,.86), violet = vec3(.50,.33,.92), rose = vec3(.80,.36,.52), amber = vec3(1.,.60,.24);
+  vec3 tint = mix(mix(blue, violet, f2), mix(rose, amber, f1), warm);
+  c += tint * pow(f1, 2.1) * .85 * smoothstep(1.8, 0., length(p));
+  c += mix(mix(blue, violet, .4), amber, warm) * .14 * exp(-dot(p,p)*1.4);
+  return c;
+}
+float box(vec2 q, vec2 b, float r){ vec2 d = abs(q) - b + r; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
+float cut(vec2 P, vec2 A, vec2 B, vec2 K){ vec2 n = normalize(vec2(A.y - B.y, B.x - A.x)); if (dot(K - A, n) < 0.) n = -n; return dot(P - A, n); }
+float eye(vec2 P, vec4 e, float left){
+  vec2 c = vec2(e.x, -e.y); float w = e.z, h = e.w, top = c.y + h*.5;
+  float d = box(P - c, vec2(w, h)*.5, min(w, h)/3.);
+  if (carve > .5 && carve < 1.5) d = max(d, -(length(P - vec2(c.x, c.y - .75*h)) - .6667*w));            // happy: ^ ^
+  else if (carve > 1.5 && carve < 2.5) { float ix = c.x + left*w*.5;                                     // focus: inner corner cut
+    d = max(d, cut(P, vec2(c.x, top), vec2(ix, c.y), vec2(ix, top))); }
+  else if (carve > 2.5) { float ox = c.x - left*w*.5;                                                    // sad: outer corner cut
+    d = max(d, cut(P, vec2(c.x + left*w/6., top), vec2(ox, c.y), vec2(ox, top))); }
+  return d;
+}
+void main(){
+  vec2 uv = (gl_FragCoord.xy - .5*res) / res.y;
+  vec2 p = uv - vec2(0., .5 - ${OY});
+  float d = length(p), a = atan(p.y, p.x);
+  float e = mic*.9 + voice;
+  float wob = sin(a*3. + t*1.1)*.5 + sin(a*5. - t*1.7)*.3 + sin(a*2. + t*.6)*.6;
+  // noise read around a circle: read by the angle, it broke where the angle wraps (left side)
+  float n = fbm(vec2(cos(a), sin(a))*1.3 + vec2(t*.2, t*.55)) - .5;
+  float r = ${OR} + .009*sin(t*.8) + (.004 + .018*e)*wob + (.014 + .036*e)*n;
+  // the voice's own shape in the outline: each band a ripple of its own, low ones broad,
+  // high ones (s, t, sh) fine and quick
+  float sp = 0.;
+  for (int i = 0; i < 12; i++) { float fi = float(i); sp += sb[i] * sin(a*(fi + 3.) + t*(1.3 + fi*.41) + fi*1.7); }
+  r += .0045 * e * sp;
+  float pr = t - pulse;
+  r += step(0., pr) * .024 * exp(-pr*2.6) * sin(a*6. + pr*18.);
+  vec3 col = field(uv);
+  // motes on a polar grid: your voice draws them in, its voice sends them out
+  float lr = log(max(d, .001));
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    vec2 g = vec2(a * (7. + fk*5.) / 3.14159, lr * (5. + fk*2.) - flow * (1. + fk*.6));
+    vec2 id = floor(g), f = fract(g) - .5;
+    float h1 = hash(id + fk*17.), h2 = hash(id + 3.1 + fk*5.);
+    vec2 c = vec2(h1, h2) - .5;
+    float m = smoothstep(.09, 0., length(f - c*.7)) * step(.72, hash(id + 9.7));
+    col += mix(vec3(.6,.75,1.), vec3(1.,.75,.45), warm) * m * (.10 + .5*(mic + voice)) * smoothstep(.95, .25, d) * smoothstep(.0, .06, d - .19);
+  }
+  vec3 hue = mix(mix(vec3(.56,.80,1.), vec3(.71,.55,1.), think), vec3(1.,.71,.33), warm);
+  col += hue * exp(-max(d - r, 0.)*8.) * (.08 + .30*e + .10*pend);
+  col += vec3(.71,.55,1.) * exp(-abs(d - r)*140.) * ready * (.55 + .25*sin(t*6.));   // an answer is ready
+  float inside = smoothstep(r + .003, r - .003, d);
+  if (inside > 0.) {
+    float q = clamp(d / r, 0., .999), h = sqrt(1. - q*q);
+    vec3 nr = normalize(vec3(p / r, h));
+    float k = .23*(1. - h) + .04;
+    vec3 refr = vec3(field((uv - nr.xy*(k + .018))*.55).r, field((uv - nr.xy*k)*.55).g, field((uv - nr.xy*(k - .018))*.55).b) * 1.7;
+    float sw = fbm(nr.xy*2.4 + vec2(t*.22*(1. + 2.5*think), -t*.17));
+    vec3 inner = hue * pow(sw, 2.2) * (.22 + .7*e);
+    float fr = pow(1. - h, 2.4);
+    vec3 film = .5 + .5*cos(6.2831*(fr*1.2 + a*.159 + t*.05 + vec3(0., .33, .67)));
+    vec3 rim = mix(hue, film, .55) * fr * (.85 + .7*pend);
+    // the face: OLED pixels, 1/62 of the orb's radius each, glowing through the glass
+    vec2 P = p / ${OR} * 62.;
+    float px = 62. / (${OR} * res.y);
+    float de = min(eye(P, eL, 1.), eye(P, eR, -1.));
+    if (mouth.z > 0.) de = min(de, box(P - vec2(mouth.x, -mouth.y), mouth.zw*.5, min(mouth.z, mouth.w)*.5));
+    float lit = smoothstep(px, -px, de);
+    vec3 eyeCol = mix(vec3(.95,.97,1.), hue, .22);
+    vec3 face = eyeCol * lit * 1.05 + hue * exp(-max(de, 0.)*.22) * .38;
+    vec3 L1 = normalize(vec3(-.45, .62, .64)), L2 = normalize(vec3(.5, -.45, .7));
+    float sp = pow(max(dot(reflect(-L1, nr), vec3(0,0,1)), 0.), 70.) * 1.2 + pow(max(dot(reflect(-L2, nr), vec3(0,0,1)), 0.), 16.) * .2;
+    vec3 g = refr*.5 + inner*(1. - lit) + face + rim + vec3(sp);
+    col = mix(col, g, inside);
+  }
+  col += (hash(gl_FragCoord.xy + fract(t)*100.) - .5) * .014;
+  col *= smoothstep(1.45, .25, length(uv*vec2(.78, 1.)));
+  gl_FragColor = vec4(pow(max(col, 0.), vec3(.92)), 1.);
+}`;
+const VS = 'attribute vec2 v; void main(){ gl_Position = vec4(v, 0., 1.); }';
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'v'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const un = {}; ['res','t','mic','voice','think','pend','pulse','warm','carve','flow','ready','sb','eL','eR','mouth'].forEach(k => un[k] = gl.getUniformLocation(prog, k));
+// Rendered at 0.6x and scaled up: the glass is soft anyway, and the card is busy with Whisper and Gemma.
+const SCALE = 0.6;
+function resize() { cv.width = Math.round(innerWidth * SCALE); cv.height = Math.round(innerHeight * SCALE); gl.viewport(0, 0, cv.width, cv.height); placePills(); }
+addEventListener('resize', resize);
+const t0 = performance.now(); let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (now - last < 1000 / 45) return;               // ~45 fps is plenty for a liquid
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const ease = (k, tg, s) => U[k] += (U[tg] - U[k]) * s;
+  ease('mic', 'micT', .25); ease('voice', 'voiceT', .3); ease('think', 'thinkT', .06); ease('warm', 'warmT', .05); ease('pend', 'pendT', .15);
+  U.micT *= .92; U.voiceT *= .9;
+  const f = face(now, dt);
+  // in while you talk (and while it listens), out while it speaks
+  U.flow = (U.flow || 0) + dt * (state === 'speaking' ? -(0.25 + 2.2 * U.voice) : (0.12 + 2.4 * U.mic));
+  gl.uniform2f(un.res, cv.width, cv.height); gl.uniform1f(un.t, (now - t0) / 1000);
+  ['mic','voice','think','pend','warm'].forEach(k => gl.uniform1f(un[k], U[k]));
+  U.ready += (U.readyT - U.ready) * Math.min(1, dt * 6);
+  gl.uniform1f(un.pulse, U.pulse); gl.uniform1f(un.carve, f.carve); gl.uniform1f(un.flow, U.flow); gl.uniform1f(un.ready, U.ready);
+  for (let i = 0; i < 12; i++) SB[i] += ((SBT[i] || 0) - SB[i]) * Math.min(1, dt * 14);
+  for (let i = 0; i < 12; i++) SBT[i] *= Math.exp(-dt * 3);          // fades when the sound stops
+  gl.uniform1fv(un.sb, SB);
+  gl.uniform4fv(un.eL, f.L); gl.uniform4fv(un.eR, f.R); gl.uniform4fv(un.mouth, f.mouth);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  scrollAnswer(now);
+}
+const ripple = () => U.pulse = (performance.now() - t0) / 1000;
+
+// ------------------------------------------------------------------ pills: its guesses for your next word
+// December: a Santa hat (xmas.py: its corner and width, in orb radii from the middle).
+if ('__HAT__' === '1') {
+  const hat = $('hat'), put = () => { const R = OR * innerHeight; Object.assign(hat.style, { left: innerWidth / 2 - 1.16 * R + 'px', top: OY * innerHeight - 1.64 * R + 'px', width: 2.52 * R + 'px' }); };
+  hat.src = '/hat.png'; hat.hidden = false; put(); addEventListener('resize', put);
+}
+let pillData = [];
+function placePills() {
+  const box = $('pills'), cx = innerWidth / 2, cy = innerHeight * OY, R = OR * innerHeight;
+  box.querySelectorAll('.pill').forEach((el, i) => {
+    const n = pillData.length, tk = pillData[i]; if (!tk) return;
+    const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.5;
+    const rr = R * (1.62 - Math.min(1, tk.p) * 0.22);
+    // inside the window and below the dock: on a narrow window they ran into both
+    const hw = el.offsetWidth / 2 + 10;
+    el.style.left = Math.max(hw, Math.min(innerWidth - hw, cx + Math.cos(a) * rr * 1.3)) + 'px';
+    el.style.top = Math.max(84, cy + Math.sin(a) * rr) + 'px';
+  });
+}
+function pills(top) {
+  // items: {text, p, end}; whole phrases once "futures" come in, single tokens before
+  const order = [...top].sort((a, b) => b.p - a.p), arranged = [];   // likeliest in the middle
+  order.forEach((t, i) => i % 2 ? arranged.unshift(t) : arranged.push(t));
+  pillData = arranged;
+  const box = $('pills');
+  while (box.children.length < arranged.length) { const d = document.createElement('div'); d.className = 'pill glass'; d.innerHTML = '<span class="w"></span><i class="p"></i>'; box.appendChild(d); }
+  while (box.children.length > arranged.length) box.lastChild.remove();
+  arranged.forEach((tk, i) => {
+    const el = box.children[i], txt = (tk.text || '').trim(), phrase = txt.split(/\s+/).length > 1;
+    el.classList.toggle('end', !!tk.end); el.classList.toggle('phrase', phrase);
+    el.querySelector('.w').textContent = tk.end ? 'done' : (txt || '␣');
+    el.querySelector('.p').style.transform = `scaleX(${Math.max(.04, tk.p)})`;
+    let pc = el.querySelector('.pct'); if (!pc) { pc = document.createElement('span'); pc.className = 'pct'; el.insertBefore(pc, el.querySelector('.p')); }
+    pc.textContent = Math.round(tk.p * 100) + '%';
+    el.style.opacity = (.4 + .6 * Math.min(1, tk.p * 1.5)).toFixed(2);
+    el.style.fontSize = (phrase ? 13 + 5 * Math.min(1, tk.p) : 13 + 11 * Math.min(1, tk.p)).toFixed(0) + 'px';
+  });
+  placePills();
+}
+
+// ------------------------------------------------------------------ your words, and its answer
+let words = [];
+function showWords(heard, cont, sure, said) {
+  const ws = (heard || '').split(/\s+/).filter(Boolean);
+  let same = 0; while (same < ws.length && same < words.length && ws[same] === words[same]) same++;
+  words = ws;
+  let html = ws.map((w, i) => `<span class="h${i < same ? ' old' : ''}">${esc(w)} </span>`).join('');
+  if (said) html += `<span class="said">${esc(said)}</span>`;
+  else if (cont) {
+    const m = cont.match(/^\s*\S+/), nx = m ? m[0] : '';
+    // the rest of its guess is as visible as it is sure
+    html += `<span class="next">${esc(nx.trim())}</span><span class="rest" style="opacity:${(0.18 + 0.5 * (sure || 0)).toFixed(2)}">${esc(cont.slice(nx.length))}</span>`;
+  }
+  $('words').innerHTML = html;
+}
+const strip = s => s.replace(/[\s.,?!…-]+$/, '');
+let ans = { text: '', at: 0, manual: false };
+function showAnswer(text, fresh) {
+  const box = $('answer');
+  if (fresh) { box.innerHTML = ''; ans = { text: '', at: performance.now(), manual: false, said: 0, karaoke: false }; }
+  let add = text.startsWith(ans.text) ? text.slice(ans.text.length) : null;
+  if (add === null) { box.innerHTML = ''; add = text; }
+  // a formula is one span but as many words as its source has: the brain counts the
+  // words said in the text as written (Render.said)
+  if (add.trim()) box.insertAdjacentHTML('beforeend', pieces(add.trim()).map(p => p[0] === 'm'
+    ? `<span class="w m" data-n="${p[2].split(/\s+/).filter(Boolean).length}">${tex(p[1], p[3])} </span>`
+    : `<span class="w">${esc(p[1])} </span>`).join(''));
+  box.classList.toggle('all', !!ctrl.mute);
+  ans.text = text;
+  if (ans.said) spoken(ans.said);
+  box.classList.add('on'); $('words').classList.add('asked');
+  answerProgress();
+}
+function spoken(n) {
+  // the words said so far light up; the box keeps the one being said in view
+  const box = $('answer'), ws = box.querySelectorAll('.w'); ans.said = n; ans.karaoke = true; setTimeout(answerProgress);
+  let upto = 0, cur = null;
+  ws.forEach(w => {
+    const from = upto; upto += +(w.dataset.n || 1);
+    w.classList.toggle('said', from < n); w.classList.toggle('now', from < n && n <= upto);
+    if (from < n) cur = w;
+  });
+  if (cur && !ans.manual) box.scrollTop = Math.max(0, cur.offsetTop - box.clientHeight * 0.4);
+}
+function scrollAnswer(now) {
+  // A long answer scrolls along at about the pace it's spoken, unless you scroll it yourself.
+  const box = $('answer'); if (ans.manual || ans.karaoke || !ans.text || state !== 'speaking') return;
+  const over = box.scrollHeight - box.clientHeight; if (over <= 0) return;
+  const secs = ans.text.split(/\s+/).length / 2.6, p = Math.min(1, (now - ans.at) / 1000 / secs);
+  box.scrollTop = Math.max(0, p * box.scrollHeight - box.clientHeight * 0.45);
+}
+$('answer').addEventListener('wheel', () => ans.manual = true);
+
+// ------------------------------------------------------------------ gauges, state, memory, controls
+function ring(id, frac, text) {
+  const c = 2 * Math.PI * 23, el = $(id);
+  el.querySelector('.fg').setAttribute('stroke-dasharray', `${(Math.max(0, Math.min(1, frac)) * c).toFixed(1)} 999`);
+  el.querySelector('b').textContent = text;
+}
+function setState(s) {
+  state = s; $('st').textContent = ctrl.mute && s === 'speaking' ? 'Speaking (muted)' : ctrl.mic === false && s === 'listening' ? 'Mic off' : (NAMES[s] || s);
+  U.thinkT = s === 'thinking' ? 1 : 0; U.warmT = s === 'speaking' ? 1 : 0;
+  const col = { listening: '#8ecbff', talking: '#cfe8ff', thinking: '#b48cff', speaking: '#ffb454' }[s] || '#8ecbff';
+  $('dot').style.background = col; $('dot').style.boxShadow = `0 0 14px ${col}`;
+  if (s === 'talking') { $('answer').classList.remove('on'); $('words').classList.remove('asked'); pills([]); }
+  if (s === 'thinking') $('answer').classList.remove('cut');
+  answerProgress(); stopBtn();
+}
+function showCtrl(c) {
+  ctrl = c;
+  $('tvoice').classList.toggle('off', c.mute); $('wave').style.display = c.mute ? 'none' : '';
+  $('tmic').classList.toggle('off', !c.mic);
+  $('model').textContent = c.model || '';
+  $('vkokoro').textContent = c.kokoro_name || 'Lewis';
+  const W = $('whos'), key = JSON.stringify(c.whos || []);
+  if (W.dataset.k !== key) {
+    W.dataset.k = key; W.textContent = '';
+    for (const [id, name] of c.whos || []) { const b = document.createElement('button'); b.dataset.w = id; b.textContent = name; b.setAttribute('role', 'menuitem'); b.onclick = () => { whoMenu(false); send({ who: id }); }; W.append(b); }
+  }
+  const nameOf = id => ((c.whos || []).find(w => w[0] === id) || [])[1];
+  document.querySelectorAll('#whos button').forEach(b => b.classList.toggle('on', b.dataset.w === c.who));
+  $('twho').firstElementChild.textContent = nameOf(c.switching) || nameOf(c.who) || 'Winston';
+  $('twho').classList.toggle('wait', !!nameOf(c.switching)); $('twho').disabled = !!c.switching;
+  document.querySelectorAll('.seg button[data-v]').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === c.voice); b.classList.toggle('wait', b.dataset.v === c.switching);
+    if (b.dataset.v === 'caramel') {
+      b.disabled = !c.caramel_ok;
+      b.title = c.caramel_ok ? '' : "Caramel doesn't fit on the graphics card beside " + c.model;
+    }
+  });
+  setState(state);
+}
+// Stop: whatever it's busy with. The answer (and its voice) and a drawing; Esc too.
+function busy() { return state === 'thinking' || state === 'speaking' || $('board').classList.contains('busy'); }
+function stopBtn() { $('stop').classList.toggle('on', busy() && !ended); $('bstop').style.display = $('board').classList.contains('busy') ? '' : 'none'; }
+function stopNow() { if (!busy()) return; send({ cancel: true }); ripple(); feel('squint', 700); }
+$('stop').onclick = stopNow; $('bstop').onclick = stopNow;
+function whoMenu(on) { $('whos').classList.toggle('on', on); $('twho').setAttribute('aria-expanded', on); }
+$('twho').onclick = e => { e.stopPropagation(); whoMenu(!$('whos').classList.contains('on')); };
+addEventListener('click', e => { if (!$('who').contains(e.target)) whoMenu(false); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if ($('whos').classList.contains('on')) return whoMenu(false);
+  if (e.target !== $('chatin')) stopNow();
+});
+function answerProgress() {
+  // speaking: words said of the words written so far; thinking: a sweep
+  const p = $('aprog'), ws = $('answer').querySelectorAll('.w');
+  let total = 0; ws.forEach(w => total += +(w.dataset.n || 1));
+  p.classList.toggle('on', state === 'thinking' || state === 'speaking');
+  p.classList.toggle('wait', state === 'thinking' || (state === 'speaking' && !ans.karaoke));
+  p.firstChild.style.width = total ? Math.min(100, 100 * (ans.said || 0) / total) + '%' : '0';
+}
+function send(body) {
+  fetch('/control', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': TOKEN }, body: JSON.stringify(body) });
+}
+$('tvoice').onclick = () => send({ mute: !ctrl.mute });
+$('tmic').onclick = () => send({ mic: !ctrl.mic });
+$('tmem').onclick = () => $('mem').classList.toggle('open');
+$('forget').onclick = () => send({ forget: true });
+// a chip per thing it did on the buddy (timer, focus, quiet...): pops in, fades after a while
+const DID_ICON = {
+  draw: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  volume: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>',
+  app: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  memory: '<path d="M6 3h11a1 1 0 0 1 1 1v17l-6.5-4L5 21V4a1 1 0 0 1 1-1z"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
+  focus: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/>',
+  goal: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  quiet: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/>',
+  scene: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+  summary: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  write: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M13 20h7"/>',
+  use: '<path d="M9 12V5a1.8 1.8 0 0 1 3.6 0v6l5 1.2a2.4 2.4 0 0 1 1.8 2.8l-.9 5H10l-4.5-6a1.7 1.7 0 0 1 2.6-2z"/>',
+  be: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  do: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'
+};
+const DID_NAME = { timer: 'Timer', focus: 'Focus', goal: 'Goal', quiet: 'Quiet', scene: 'Trick', summary: 'Summary', memory: 'Memory', music: 'Music', volume: 'Volume', app: 'Opened', draw: 'Picture', lock: 'Locked', write: 'Typed', use: 'Did', be: 'Next up', do: 'Done' };
+function showDid(items) {
+  const box = $('did');
+  items.forEach((it, i) => {
+    const c = document.createElement('div');
+    c.className = 'c glass' + (it.ok ? '' : ' bad');
+    c.style.animationDelay = (i * 0.12) + 's';
+    c.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${DID_ICON[it.kind] || DID_ICON.do}</svg>`
+      + `<b>${esc(!it.ok && it.kind === 'write' ? 'Not typed' : DID_NAME[it.kind] || 'Done')}</b><span>${esc(it.ok ? it.text : it.text + ' \u00b7 ' + (it.why || 'didn\u2019t work'))}</span>`;
+    box.appendChild(c);
+    setTimeout(() => c.classList.add('gone'), 9000);
+    setTimeout(() => c.remove(), 10400);
+  });
+  ripple(); feel(items.every(x => x.ok) ? 'happy' : 'surprised', 1100);
+}
+$('tend').onclick = () => { $('tend').disabled = true; send({ quit: true }); };
+let ended = false;
+function endNow() { ended = true; ev.close(); chatOpen(false); $('ended').classList.add('on'); $('st').textContent = 'Ended'; feel('squint', 1e9); }
+document.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => send({ voice: b.dataset.v }));
+
+// ------------------------------------------------------------------ typing instead of talking
+// Start typing anywhere and the chat bar slides in with that first key; Enter sends it as
+// your turn (the brain treats it like words you've just finished saying: it stops an
+// answer in progress, and actions run). Esc in the bar hides it (a second Esc is Stop);
+// so does leaving it empty. Keys with Ctrl/Alt/Meta stay shortcuts; keys typed into
+// another field or on a focused button aren't taken.
+const chat = $('chat'), chatin = $('chatin');
+let pinged = 0, aheadT = 0, aheadSent = '', ghost = '';
+function chatOpen(on) {
+  chat.classList.toggle('on', on); document.body.classList.toggle('typing', on);
+  if (on) chatin.focus(); else { chatin.value = ''; chatin.blur(); $('chatgo').disabled = true; showGhost(''); aheadNow(); }
+}
+// Predict-ahead for typing: half a second after your last key, what's in the bar goes to
+// the brain as if you'd said it so far; it guesses the ending and writes that answer
+// ahead. Sending on every key would only queue guesses that the next key makes stale.
+const barText = () => chatin.value.trim().replace(/\s+/g, ' ');   // as the brain keeps it
+function aheadSoon() { clearTimeout(aheadT); aheadT = setTimeout(aheadNow, 500); }
+function aheadNow() {
+  clearTimeout(aheadT);
+  const t = barText();
+  if (t === aheadSent || ended) return;
+  aheadSent = t; pinged = performance.now(); send({ typing: t });
+}
+function showGhost(cont) {
+  // shown only for what's in the bar now: a key typed since then makes it stale
+  ghost = cont;
+  const g = $('chatghost');
+  if (!cont) { g.innerHTML = ''; return; }
+  g.innerHTML = esc(strip(chatin.value)) + '<b>' + esc(cont) + '</b><kbd>Tab</kbd>';
+  if (g.scrollWidth > g.clientWidth + 1 || chatin.scrollLeft > 0) g.innerHTML = '';   // doesn't fit: not shown
+}
+function typingPing() {
+  // the brain mutes the mic for 3 s after each: keys clicking aren't heard as you talking
+  if (performance.now() - pinged > 1000) { pinged = performance.now(); send({ typing: true }); }
+}
+addEventListener('keydown', e => {
+  if (ended || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.key.length !== 1) return;
+  const t = e.target;
+  if (t === chatin || t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  if (t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;   // that presses the button
+  if (e.key === ' ' && !chat.classList.contains('on')) return;                   // a lone space opens nothing
+  // The key goes in by hand: focusing a field mid-keydown doesn't reliably carry the key over.
+  e.preventDefault();
+  chatOpen(true);
+  chatin.setRangeText(e.key, chatin.selectionStart, chatin.selectionEnd, 'end');
+  chatin.dispatchEvent(new Event('input'));
+});
+chatin.addEventListener('input', () => {
+  $('chatgo').disabled = !chatin.value.trim(); showGhost('');
+  if (chatin.value) typingPing();
+  aheadSoon();
+});
+chatin.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); chatOpen(false); }
+  else if (e.key === 'Tab' && ghost) {                 // take its guess
+    e.preventDefault();
+    chatin.value = strip(chatin.value) + ghost; chatin.setSelectionRange(chatin.value.length, chatin.value.length);
+    chatin.dispatchEvent(new Event('input'));
+  }
+  else if (e.key.length === 1 || e.key === 'Backspace') typingPing();
+});
+chatin.addEventListener('blur', () => setTimeout(() => {
+  if (!chatin.value.trim() && document.activeElement !== chatin) chatOpen(false);
+}, 150));                                       // after a click on Send, not before it
+chat.onsubmit = e => {
+  e.preventDefault();
+  const text = chatin.value.trim();
+  if (!text || ended) return;
+  clearTimeout(aheadT); aheadSent = '';
+  typingPing(); send({ text: text.slice(0, 2000) });
+  chatin.value = ''; $('chatgo').disabled = true; showGhost(''); chatin.focus();   // stays open for the next line
+};
+
+let memN = 0;
+function remember(you, it) {
+  const list = $('memlist'), atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  if (!memN) list.innerHTML = '';
+  memN++; $('memn').textContent = memN + (memN === 1 ? ' turn' : ' turns');
+  $('forget').style.display = '';
+  list.insertAdjacentHTML('beforeend', `<div class="turn"><div class="you">${esc(you)}</div><div class="it">${rich(it)}</div></div>`);
+  if (atEnd) list.scrollTop = list.scrollHeight;          // follows along, unless you scrolled up to read
+}
+
+// the answer ready ahead decodes in: scrambled glyphs settling into words
+const GLYPHS = '░▒▓▪▫◦·:/\\<>#*+=';
+let decodeId = 0;
+function decode(el, text, ms) {
+  const id = ++decodeId, t0 = performance.now();
+  (function step() {
+    if (id !== decodeId) return;
+    const k = Math.min(1, (performance.now() - t0) / ms), n = Math.floor(text.length * k);
+    let tail = '';
+    for (let i = n; i < Math.min(text.length, n + 14); i++) tail += text[i] === ' ' ? ' ' : GLYPHS[(Math.random() * GLYPHS.length) | 0];
+    el.innerHTML = esc(text.slice(0, n)) + '<span class="g">' + esc(tail) + '</span>';
+    if (k < 1) requestAnimationFrame(step);
+  })();
+}
+function showPre(text) {
+  const box = $('pre'); box.classList.add('on'); decode(box.querySelector('.t'), text.replace(MATH, '\u2211'), 420); U.readyT = 1;
+  F.glanceUntil = performance.now() + 500; F.glanceY = 7;  // it glances down at what it's got ready
+}
+function hidePre() { $('pre').classList.remove('on'); decodeId++; U.readyT = 0; }
+
+// ------------------------------------------------------------------ the whiteboard
+// Shapes from the model go through a short list of elements and attributes (no scripts,
+// links, styles or url()s get in); graphs are plotted here from the formula, with a
+// parser of its own: nothing the model writes is run as code.
+const SVGNS = 'http://www.w3.org/2000/svg';
+const SHAPES = new Set(['rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'path', 'text']);
+const ATTRS = new Set(['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'points', 'd', 'fill',
+  'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'opacity', 'fill-opacity', 'stroke-opacity',
+  'transform', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'fill-rule']);
+const B = { queue: [], timer: 0, open: false, n: 0, vb: [0, 0, 320, 220], anim: 0 };
+function boardOpen(on) { B.open = on; $('board').classList.toggle('open', on); $('btab').classList.toggle('hide', on); }
+$('bhide').onclick = () => boardOpen(false);
+// Its size: dragged from the top right corner, or "big"; kept for next time
+const BW = { min: 240, small: +(localStorage.boardW || 290) };
+const maxW = () => Math.max(BW.min, Math.min(innerWidth - 48, (innerHeight - 230) * 320 / 220 + 24));   // below the top bar
+function boardW(w, keep) {
+  w = Math.round(Math.max(BW.min, Math.min(maxW(), w)));
+  $('board').style.setProperty('--bw', w + 'px');
+  $('board').classList.toggle('big', w > 520);
+  $('bbigp').setAttribute('d', w >= maxW() - 4 ? 'M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7' : 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7');
+  if (keep) { BW.small = w; localStorage.boardW = w; }
+}
+boardW(BW.small);
+$('bbig').onclick = () => {
+  const now = $('board').getBoundingClientRect().width;
+  if (now >= maxW() - 4) boardW(BW.small < maxW() - 4 ? BW.small : 290);
+  else { BW.small = now; boardW(maxW()); }
+};
+$('bgrip').onpointerdown = e => {
+  e.preventDefault(); $('bgrip').setPointerCapture(e.pointerId);
+  const x0 = e.clientX, y0 = e.clientY, w0 = $('board').getBoundingClientRect().width;
+  $('board').classList.add('sizing');
+  $('bgrip').onpointermove = m => boardW(w0 + Math.max(m.clientX - x0, (y0 - m.clientY) * 320 / 220));
+  $('bgrip').onpointerup = () => {
+    $('bgrip').onpointermove = $('bgrip').onpointerup = null; $('board').classList.remove('sizing');
+    boardW($('board').getBoundingClientRect().width, true);
+  };
+};
+addEventListener('resize', () => boardW($('board').getBoundingClientRect().width));
+$('btab').onclick = () => boardOpen(true);
+function setVB(v) { B.vb = v; $('bsvg').setAttribute('viewBox', v.map(x => +x.toFixed(2)).join(' ')); }
+function easeVB(to, ms) {
+  const from = B.vb.slice(), t0 = performance.now(), id = ++B.anim;
+  (function step(now) {
+    if (id !== B.anim) return;
+    const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    setVB(from.map((f, i) => f + (to[i] - f) * e));
+    if (k < 1) requestAnimationFrame(step);
+  })(t0);
+}
+function boardClear(title, plot, pic) {
+  clearInterval(B.timer); B.queue = []; B.n = 0; B.anim++;
+  $('bimg').className = ''; $('bimg').removeAttribute('src'); $('bsvg').style.visibility = '';
+  $('bdraw').innerHTML = ''; $('bgrid').innerHTML = ''; $('blegend').innerHTML = ''; $('bempty').style.display = 'none';
+  $('bdraw').removeAttribute('clip-path'); $('bdefs')?.remove();
+  setVB([0, 0, 320, 220]);
+  $('btitle').textContent = title || 'Whiteboard';
+  $('bstate').textContent = plot ? 'plotting\u2026' : pic ? 'painting\u2026' : 'drawing\u2026';
+  $('board').classList.add('busy'); stopBtn();
+  // how long it's been at it: E4B takes 5-15 s a drawing, about a second a plot
+  const t0 = performance.now(), word = plot ? 'plotting' : pic ? 'painting' : 'drawing';
+  $('bprog').className = 'on wait'; clearInterval(B.tick);
+  B.tick = setInterval(() => {
+    if (!$('board').classList.contains('busy')) return clearInterval(B.tick);
+    if (!$('bstate').textContent.startsWith(word)) return;     // "couldn't read the formula" stays
+    $('bstate').textContent = `${word}\u2026 ${((performance.now() - t0) / 1000).toFixed(0)} s` + (B.n ? ` \u00b7 ${B.n} shapes` : '');
+  }, 250);
+  if (!plot && !pic) for (let i = 1; i < 16; i++) $('bgrid').insertAdjacentHTML('beforeend', `<line x1="${i * 20}" y1="0" x2="${i * 20}" y2="220"/>` + (i < 11 ? `<line x1="0" y1="${i * 20}" x2="320" y2="${i * 20}"/>` : ''));
+}
+function cleanShape(src) {
+  const doc = new DOMParser().parseFromString(`<svg xmlns="${SVGNS}">${src}</svg>`, 'image/svg+xml');
+  const e = doc.querySelector('parsererror') ? null : doc.documentElement.firstElementChild;
+  if (!e || !SHAPES.has(e.localName)) return null;
+  const out = document.createElementNS(SVGNS, e.localName);
+  for (const a of e.attributes)
+    if (ATTRS.has(a.name) && a.value.length < 4000 && !/url\(|javascript|expression|[<>&;]/i.test(a.value)) out.setAttribute(a.name, a.value);
+  if (e.localName === 'text') out.textContent = e.textContent.slice(0, 60);
+  const w = +out.getAttribute('width'), h = +out.getAttribute('height');
+  if (e.localName === 'rect' && !B.n && w >= 300 && h >= 200) return null;   // a background over the board: dropped
+  return out;
+}
+function drawShape(src) {
+  const el = cleanShape(src); if (!el) return;
+  B.n++;
+  if (el.localName !== 'text') {
+    // SVG fills a shape black by default, unseen on the dark board: lines stay lines, shapes get a colour
+    if (!el.getAttribute('fill')) el.setAttribute('fill', ['polyline', 'line', 'path'].includes(el.localName) ? 'none' : '#8ecbff');
+    const paint = el.getAttribute('fill'), line = el.getAttribute('stroke');
+    if (!line || line === 'none') {                       // drawn in as an outline in its own colour, then filled
+      el.setAttribute('stroke', paint !== 'none' ? paint : '#8ecbff');
+      if (!el.getAttribute('stroke-width')) el.setAttribute('stroke-width', '1');
+    }
+  } else if (!el.getAttribute('fill')) el.setAttribute('fill', '#ebe8e4');
+  $('bdraw').appendChild(el);
+  let len = 300; try { len = Math.max(10, el.getTotalLength()); } catch (e) {}
+  el.style.setProperty('--len', len); el.style.setProperty('--t', Math.min(1.4, .35 + len / 600) + 's');
+  el.classList.add('d');
+}
+function boardShape(src) {
+  B.queue.push(src);
+  if (!B.timer) B.timer = setInterval(() => {            // one at a time: you watch it draw
+    if (!B.queue.length) { clearInterval(B.timer); B.timer = 0; return; }
+    drawShape(B.queue.shift());
+  }, 170);
+}
+function boardFit() {
+  // the model sometimes draws for a board of another size: the view moves to what it drew
+  let bb; try { bb = $('bdraw').getBBox(); } catch (e) { return; }
+  if (!bb.width || !bb.height) return;
+  const out = bb.x < -8 || bb.y < -8 || bb.x + bb.width > 328 || bb.y + bb.height > 228, small = bb.width < 150 && bb.height < 100;
+  if (!out && !small) return;
+  const pad = Math.max(bb.width, bb.height) * .08, w = bb.width + 2 * pad, h = bb.height + 2 * pad;
+  const W = Math.max(w, h * 320 / 220), H = W * 220 / 320;
+  easeVB([bb.x + bb.width / 2 - W / 2, bb.y + bb.height / 2 - H / 2, W, H], 900);
+}
+// plot.js reads the formula and works out the curves; here they're drawn, slowly.
+function boardPlot(items) {
+  const p = plotShape(items), { W, H, L, R, T, B: Bm } = PLOTBOX;
+  if (p.error) { $('bstate').textContent = p.error; return false; }
+  $('bgrid').innerHTML = p.grid;
+  p.curves.forEach((c, k) => {
+    const el = document.createElementNS(SVGNS, 'path');
+    el.setAttribute('d', c.d); el.setAttribute('class', 'curve'); el.setAttribute('stroke', c.color); el.style.color = c.color;
+    $('bdraw').appendChild(el);
+    const len = Math.max(10, el.getTotalLength());
+    el.style.setProperty('--len', len); el.style.setProperty('--t', (1.2 + k * .3) + 's'); el.classList.add('d');
+    $('blegend').insertAdjacentHTML('beforeend', `<span><i style="background:${c.color}"></i>${tex(c.tex, false)}</span>`);
+  });
+  $('bsvg').insertAdjacentHTML('afterbegin', `<defs id="bdefs"><clipPath id="bclip"><rect x="${L}" y="${T - 4}" width="${W - L - R}" height="${H - T - Bm + 8}"/></clipPath></defs>`);
+  $('bdraw').setAttribute('clip-path', 'url(#bclip)');
+  return true;
+}
+// A picture: a PNG from the drawing model, accepted only as a data: URL of PNG bytes.
+function boardImage(src) {
+  if (typeof src !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(src)) return;
+  const im = $('bimg');
+  im.onload = () => { $('bsvg').style.visibility = 'hidden'; im.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => im.classList.add('in'))); };
+  im.src = src;
+}
+$('bimg').onclick = () => { const w = window.open(); if (w) { w.document.title = $('btitle').textContent; const i = w.document.createElement('img'); i.src = $('bimg').src; i.style.maxWidth = '100%'; w.document.body.style.cssText = 'margin:0;background:#07080b;display:grid;place-items:center;min-height:100vh'; w.document.body.appendChild(i); } };
+function onBoard(e) {
+  if (e.state === 'start') {
+    boardClear(e.title, e.plot, e.picture); boardOpen(true);  // you asked for it: it slides out
+  } else if (e.img) boardImage(e.img);
+  else if (e.note) $('blegend').textContent = e.note;
+  else if (e.el) boardShape(e.el);
+  else if (e.plot && Array.isArray(e.plot)) boardPlot(e.plot);
+  else if (e.state === 'done') {
+    if (e.stopped) B.queue = [];                          // stopped: the shapes not yet drawn aren't
+    const wait = setInterval(() => {                       // after the last queued shape is drawn
+      if (B.queue.length) return;
+      clearInterval(wait); $('board').classList.remove('busy'); $('bprog').className = ''; stopBtn();
+      if (e.stopped) { $('bstate').textContent = 'stopped'; return; }
+      if (e.picture) { $('bstate').textContent = e.n ? `painted in ${e.secs} s` : "couldn't paint that"; }
+      else if (!e.plot) { boardFit(); $('bstate').textContent = e.n ? `${e.n} shapes \u00b7 ${e.secs} s` : "couldn't draw that"; }
+      else if (/^plotting/.test($('bstate').textContent)) $('bstate').textContent = e.n ? `plotted in ${e.secs} s` : "couldn't plot that";
+    }, 120);
+  }
+}
+
+// ------------------------------------------------------------------ the brain's events
+let lastHeard = '';
+const ev = new EventSource('/events');
+ev.onopen = () => { memN = 0; $('memlist').innerHTML = '<div class="empty">Nothing yet. Say something.</div>'; $('memn').textContent = ''; setState('listening'); };
+ev.onerror = () => { if (!ended) $('st').textContent = 'reconnecting'; };
+ev.onmessage = m => {
+  const e = JSON.parse(m.data);
+  switch (e.type) {
+    case 'level': U.micT = Math.max(U.micT, Math.min(1, e.v * 9)); if (e.b && state !== 'speaking') e.b.forEach((x, i) => SBT[i] = Math.max(SBT[i], x)); break;
+    case 'out': U.voiceT = Math.max(U.voiceT, Math.min(1, e.v * 5)); if (e.b) e.b.forEach((x, i) => SBT[i] = Math.max(SBT[i], x)); break;
+    case 'state': if (e.state === 'ended') { endNow(); break; } setState(e.state); if (e.state !== 'talking') hidePre(); break;
+    case 'ahead': if (state === 'talking' || chatin.value.trim()) showPre(e.text); break;
+    case 'control': showCtrl(e); break;
+    case 'memory': remember(e.you, e.it); break;
+    case 'memfill':
+      $('memfill').firstChild.style.width = (e.fill * 100).toFixed(1) + '%';
+      $('memlist').querySelectorAll('.turn').forEach((el, i) => {
+        el.classList.toggle('gone', i < e.since); el.title = i < e.since ? 'No longer in its memory' : '';
+      });
+      if (e.n) $('memn').textContent = `${e.n - e.since} of ${e.n} remembered`;
+      break;
+    case 'heard': lastHeard = e.text; showWords(e.text, ''); break;
+    case 'typed':                              // a typed turn: shown where your spoken words go
+      $('answer').classList.remove('on'); $('words').classList.remove('asked'); pills([]); hidePre();
+      lastHeard = e.text; showWords(e.text, '');
+      $('words').classList.toggle('asked', e.text.length > 120);   // a typed paragraph in the small size
+      ripple(); feel('curious', 600); break;
+    case 'predict':
+      lastHeard = e.heard; showWords(strip(e.heard), e.cont, e.sure);
+      // a guess on what's in the chat bar: its ending as ghost text there, if it's fairly sure
+      if (chat.classList.contains('on') && e.heard === barText() && e.heard === aheadSent)
+        showGhost(e.p_end < 0.5 && e.sure >= 0.15 && e.cont.trim() ? e.cont : '');
+      pills(e.top.map(t => ({ text: t.tok, p: t.p, end: t.end })));
+      F.unsure = (e.top[0] ? e.top[0].p : 0) < 0.3;
+      if (e.top[0] && e.top[0].p > 0.6 && Math.random() < 0.5) { F.glanceUntil = performance.now() + 380; F.glanceY = -6; }
+      U.pendT = e.p_end; ring('rend', e.p_end, Math.round(e.p_end * 100) + '%'); break;
+    case 'check':
+      total++; if (e.ok) right++; ring('racc', right / total, Math.round(100 * right / total) + '%'); break;
+    case 'finish':
+      cfin++; $('cfin').textContent = cfin; showWords(strip(lastHeard), '', 0, ' ' + e.text); pills([]); ripple(); feel('wink', 900); break;
+    case 'cancelled':                          // Stop on the page
+      $('answer').classList.add('cut'); ripple(); break;
+    case 'barge':
+      cbar++; $('cbar').textContent = cbar; ripple(); feel('surprised', 700); break;
+    case 'did': showDid(e.items || []); break;
+    case 'board': onBoard(e); break;
+    case 'tell':                               // it speaks first: the hello when you open it
+      showWords('', ''); pills([]); showAnswer(e.text, true); ripple(); feel('happy', 1500); break;
+    case 'answer':
+      if (e.hit) { chit++; $('chit').textContent = chit; feel('happy', 1300); }
+      ring('rlat', Math.max(0, 1 - e.lag / 3), e.lag.toFixed(2) + 's');
+      if (e.phases) ['end', 'think', 'voice'].forEach(k => $('ph-' + k).style.flexGrow = Math.max(0.02, e.phases[k]));
+      if (!e.finished) showWords(e.you, '');
+      pills([]); showAnswer(e.text, true); break;
+    case 'futures':
+      if (e.heard === lastHeard && state === 'talking') pills(e.items); break;
+    case 'spoken': if (state === 'speaking') spoken(e.n); break;
+    case 'forgot':
+      memN = 0; $('memlist').innerHTML = '<div class="empty">Forgotten. A clean slate.</div>'; $('memn').textContent = ''; ripple(); feel('squint', 900); break;
+    case 'answer_text':
+      if (state === 'speaking') showAnswer(e.text, false); break;
+  }
+};
+resize(); requestAnimationFrame(frame);
+
+// An app, not a web page: no browser menu on right click, except in text boxes.
+document.addEventListener('contextmenu', e => { if(!e.target.closest('input, textarea')) e.preventDefault() });
+</script>
+</body>
+</html>

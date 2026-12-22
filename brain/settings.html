@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buddy</title>
+<link rel="icon" href="/icon.png">
+<style>
+/* The dashboard's colours (dashboard/dashboard.html) in a settings-app layout: a sidebar
+   of sections, one section on the right at a time, every setting the same kind of row.
+   The page before this was one long scroll of differently shaped cards. */
+:root{color-scheme:dark;--bg:#0a0b0f;--side:#0e1015;--card:rgba(255,255,255,.04);--card2:rgba(255,255,255,.075);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+ --fg:#ebe8e4;--mut:#8b909a;--acc:#b48cff;--acc2:#8ecbff;--warn:#ffb454;--ok:#7ee0a1}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14.5px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template-columns:216px minmax(0,1fr);overflow:hidden}
+body:before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none;
+ background:radial-gradient(40% 30% at 92% 4%,#4b339255,transparent 70%),radial-gradient(40% 34% at 96% 96%,#1d5a8a44,transparent 70%)}
+option,optgroup{background:#15171c}
+.s{color:var(--mut);font-size:13px}
+.hide{display:none!important}
+
+/* ── Sidebar ── */
+aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding:14px 10px 12px}
+.brand{display:flex;align-items:center;gap:9px;padding:2px 8px 12px}
+h1{font-size:17px;margin:0;font-weight:700;letter-spacing:-.02em}h1 i{font-style:normal;color:var(--acc)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mut);flex:none}
+.dot.loaded{background:var(--acc);box-shadow:0 0 9px var(--acc)}.dot.idle{background:#9682be}.dot.off{background:#5f5f69}
+.dot.waiting{background:#6e8cbe}.dot.lost{background:var(--warn)}
+#q{width:100%;font:inherit;font-size:13.5px;color:var(--fg);background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:7px 10px;outline:none;margin-bottom:10px}
+#q:focus{border-color:var(--acc)}
+nav{display:flex;flex-direction:column;gap:1px;overflow:auto;min-height:0}
+nav a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;color:#c9c6cf;text-decoration:none;cursor:pointer;user-select:none}
+nav a:hover{background:rgba(255,255,255,.05);color:var(--fg)}
+nav a.cur{background:rgba(180,140,255,.14);color:var(--fg)}
+nav a.cur svg{color:var(--acc)}
+nav a.dim{opacity:.35}
+nav svg{width:17px;height:17px;flex:none;color:var(--mut);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav em{margin-left:auto;font-style:normal;font-size:11.5px;color:var(--acc);font-variant-numeric:tabular-nums}
+#status{margin-top:auto;padding:10px 8px 0;border-top:1px solid var(--line);font-size:12.5px;color:var(--mut)}
+
+/* ── Content ── */
+main{overflow:auto;min-height:0;padding:0 28px 40px;display:flex;flex-direction:column}
+.wrap{width:100%}
+nav .sep{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.07em;padding:14px 10px 4px;font-weight:600}
+.pane.full.cur{display:flex;flex-direction:column;flex:1;min-height:0;margin:0 -28px -40px;padding:0}
+.pane.full iframe{flex:1;width:100%;border:0;background:transparent}
+.pane.full .note{padding:10px 28px}
+.wrap{max-width:660px;margin:0 auto}
+/* The load strip stays on top of every section: it's what the whole window is for. */
+.load{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;margin:0 -28px;padding:12px 28px;background:rgba(10,11,15,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.load .what{flex:1;min-width:0}.load .what b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.load .what .s{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.load.is .what b:before{content:"● ";color:var(--acc)}
+#loadbtn{padding:7px 18px;border-radius:9px;font-weight:650;background:var(--acc);color:#140a24;border-color:var(--acc);flex:none}
+#loadbtn.un{background:var(--card2);color:var(--fg);border-color:var(--line2);font-weight:550}
+.warn{background:#2a2112;border:1px solid #5c4316;color:var(--warn);border-radius:10px;padding:9px 13px;margin-top:14px;font-size:13.5px;display:none}
+.pane{display:none;padding-top:22px}
+.pane.cur{display:block}
+body.searching .pane{display:none}body.searching .pane.has{display:block}
+h2{font-size:21px;margin:0;font-weight:650;letter-spacing:-.015em}
+.pane>.s{margin-top:3px;font-size:13.5px;max-width:58ch}
+h3{color:var(--mut);font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;margin:20px 0 7px 2px;font-weight:600}
+/* A group: rows in one rounded box, hairlines between them (like a phone's settings). */
+.group{margin-top:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:0 14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:center;padding:11px 0;border-top:1px solid var(--line);min-height:52px}
+.box>.row:first-child{border-top:0}
+.row>div:first-child b{font-weight:550;display:block}
+.row>div:first-child .s{display:block;font-size:12.5px;line-height:1.4;margin-top:1px}
+.row>:last-child{justify-self:end}.row>:only-child{justify-self:start;grid-column:1/-1}
+.row.flip{cursor:pointer;user-select:none}
+.row.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%,30%{background:rgba(180,140,255,.16);box-shadow:0 0 0 14px rgba(180,140,255,.16)}100%{background:transparent;box-shadow:0 0 0 14px transparent}}
+code{font-size:12px;background:var(--card2);padding:0 4px;border-radius:4px}
+
+button,select{font:inherit;font-size:13.5px;color:var(--fg);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+select{width:236px;max-width:100%}select:disabled{opacity:.6;cursor:default}
+button:disabled{opacity:.45;cursor:default}button:hover,select:hover{border-color:var(--line2)}button:active{transform:translateY(1px)}
+button.go{background:var(--acc);color:#140a24;border-color:var(--acc);font-weight:600}
+button.go.stop{background:var(--card2);color:var(--fg);border-color:var(--line2)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-wrap:wrap;background:var(--card2)}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line);background:transparent;padding:6px 11px}.seg button:last-child{border-right:0}
+.seg button.on{background:var(--acc);color:#140a24;font-weight:600}
+.range{display:flex;gap:10px;align-items:center;width:236px}.range input{flex:1;accent-color:var(--acc)}.range span{min-width:2.2em;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+.tog{width:38px;height:22px;border-radius:11px;background:rgba(255,255,255,.13);position:relative;flex:none;transition:background .15s}
+.tog:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#b9bcc4;transition:left .15s,background .15s}
+.tog.on{background:var(--acc)}.tog.on:after{left:19px;background:#140a24}
+
+/* Presets and modes are tiles: a name, what it's like, and for presets what's in it. */
+.tiles{display:grid;gap:8px}
+.tiles.p{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.tiles.m{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.tile{text-align:left;padding:10px 12px;border-radius:12px;background:var(--card);display:flex;flex-direction:column;gap:2px}
+.tile b{font-weight:600}.tile .s{font-size:12.5px;line-height:1.35}.tile .c{font-size:11.5px;color:var(--acc2);margin-top:3px}
+.tile.on{background:rgba(180,140,255,.14);border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.tile.on .s{color:#c9c2d8}
+.mix{font-size:13px;color:var(--acc2);margin-top:8px;display:none}
+body.searching .mix{display:none!important}
+#voice{width:290px}
+input[type=text]{font:inherit;font-size:13.5px;color:var(--fg);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;width:236px;outline:none}
+input[type=text]:focus{border-color:var(--acc)}
+.note{color:var(--acc2);font-size:13px}
+.note:empty{display:none}
+.hero{display:flex;align-items:center;gap:16px;padding:14px 16px;margin-top:16px;border-radius:13px;border:1px solid rgba(180,140,255,.3);
+ background:radial-gradient(120% 140% at 0% 0%,rgba(142,203,255,.12),transparent 60%),var(--card)}
+.hero>div{flex:1;min-width:0}.hero b{font-weight:600}
+#nomatch{color:var(--mut);text-align:center;margin-top:60px;display:none}
+#toast{position:fixed;left:calc(50% + 108px);bottom:16px;transform:translateX(-50%);background:rgba(27,30,36,.96);border:1px solid var(--line2);border-radius:9px;padding:7px 14px;font-size:13.5px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+
+/* A narrow window: the sidebar becomes a strip of tabs on top. */
+@media (max-width:700px){
+ body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+ aside{border-right:0;border-bottom:1px solid var(--line);padding:10px 12px 6px}
+ nav{flex-direction:row;overflow-x:auto}nav a{flex:none}nav em{margin-left:4px}nav .sep{display:none}
+ .pane.full.cur{margin:0 -16px -30px}
+ #status{display:none}
+ main{padding:0 16px 30px}.load{margin:0 -16px;padding:10px 16px}
+ body{grid-template-columns:minmax(0,1fr)}aside,main{min-width:0}
+ .row{grid-template-columns:1fr}.row>:last-child{justify-self:start}
+ #toast{left:50%}
+}
+
+/* ── Liquid glass (the app in live talk's look) ──
+   Coloured light drifting behind (#bg), every panel frosted glass in front of it:
+   live.html's .glass recipe. The light is CSS transforms only, so it costs the GPU
+   next to nothing. */
+:root{--bg:#090a0e;--card:rgba(255,255,255,.055);--card2:rgba(255,255,255,.08);--line:rgba(255,255,255,.1);--line2:rgba(255,255,255,.2)}
+body{background:var(--bg)}
+body:before{display:none}
+#bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+#bg i{position:absolute;width:62vmax;height:62vmax;border-radius:50%;filter:blur(70px);opacity:.5;mix-blend-mode:screen;will-change:transform}
+#bg i:nth-child(1){background:radial-gradient(circle,#5b3fd0 0,transparent 62%);top:-30vmax;right:-18vmax;animation:drift1 38s ease-in-out infinite alternate}
+#bg i:nth-child(2){background:radial-gradient(circle,#1f6fb8 0,transparent 62%);bottom:-34vmax;right:-8vmax;animation:drift2 46s ease-in-out infinite alternate}
+#bg i:nth-child(3){background:radial-gradient(circle,#a03a78 0,transparent 62%);bottom:-40vmax;left:-26vmax;opacity:.32;animation:drift3 52s ease-in-out infinite alternate}
+@keyframes drift1{to{transform:translate(-14vmax,10vmax) scale(1.12)}}
+@keyframes drift2{to{transform:translate(-18vmax,-8vmax) scale(.92)}}
+@keyframes drift3{to{transform:translate(16vmax,-12vmax) scale(1.1)}}
+.glass,aside,.box,.load,.tile,.hero,#toast{
+ background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.025));
+ backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);
+ border:0;box-shadow:inset 0 1px 1px rgba(255,255,255,.32),inset 0 -1px 1px rgba(255,255,255,.05),inset 0 0 0 .6px rgba(255,255,255,.13),0 14px 40px rgba(0,0,0,.32)}
+aside{margin:10px 0 10px 10px;border-radius:22px;padding:16px 10px 12px}
+@media (min-width:701px){body{grid-template-columns:226px minmax(0,1fr)}}
+h1{font-weight:650;letter-spacing:-.01em}
+.dot.loaded{background:var(--acc2);box-shadow:0 0 12px var(--acc2)}
+#q{background:rgba(0,0,0,.22);border:0;box-shadow:inset 0 1px 2px rgba(0,0,0,.35),inset 0 0 0 .6px rgba(255,255,255,.08);border-radius:99px;padding:8px 14px}
+nav a{border-radius:99px;padding:8px 12px;transition:background .25s,color .25s}
+nav a.cur{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06));box-shadow:inset 0 1px 1px rgba(255,255,255,.3),inset 0 0 0 .6px rgba(255,255,255,.12)}
+nav a.cur svg{color:var(--acc2)}
+#status{border-top-color:rgba(255,255,255,.08)}
+main{padding:0 24px 40px;overflow-x:hidden}
+.pane.full.cur{margin:0 -24px -40px}
+.load{margin:10px 0 0;border-radius:99px;padding:9px 10px 9px 22px;top:10px;background:linear-gradient(180deg,rgba(30,30,42,.55),rgba(20,20,30,.45))}
+.load.is .what b:before{color:var(--acc2);text-shadow:0 0 10px var(--acc2)}
+#loadbtn{border-radius:99px;padding:8px 20px;border:0;background:linear-gradient(180deg,#fff,#e6e0f2);color:#14121a;box-shadow:0 2px 12px rgba(0,0,0,.3)}
+#loadbtn.un{background:rgba(255,255,255,.08);color:var(--fg);box-shadow:inset 0 0 0 .6px rgba(255,255,255,.18)}
+h2{font-weight:600;font-size:24px;letter-spacing:-.02em}
+h3{color:rgba(235,232,228,.45)}
+.box{border-radius:20px;padding:0 18px}
+.row{border-top-color:rgba(255,255,255,.07)}
+button,select,input[type=text]{border-radius:99px;border:0;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 .6px rgba(255,255,255,.14);padding:7px 15px;transition:background .25s}
+button:hover,select:hover{background:rgba(255,255,255,.12)}
+select{padding-right:10px}
+input[type=text]:focus{box-shadow:inset 0 0 0 1px var(--acc2)}
+button.go{background:linear-gradient(180deg,#fff,#e6e0f2);color:#14121a;box-shadow:0 2px 12px rgba(0,0,0,.3)}
+.seg{border:0;border-radius:99px;padding:3px;background:rgba(0,0,0,.25);box-shadow:inset 0 1px 2px rgba(0,0,0,.35);gap:2px}
+.seg button{border:0;border-radius:99px;background:transparent;box-shadow:none;padding:6px 13px;color:rgba(235,232,228,.66)}
+.seg button.on{color:#14121a;background:linear-gradient(180deg,#fff,#e6e0f2);box-shadow:0 2px 10px rgba(0,0,0,.3);font-weight:600}
+.tog{background:rgba(0,0,0,.3);box-shadow:inset 0 1px 2px rgba(0,0,0,.4),inset 0 0 0 .6px rgba(255,255,255,.1);width:42px;height:24px;border-radius:99px}
+.tog:after{top:3px;left:3px;width:18px;height:18px;background:linear-gradient(180deg,#fff,#d9d4e6);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.tog.on{background:linear-gradient(90deg,var(--acc),var(--acc2));box-shadow:0 0 14px rgba(142,203,255,.35)}
+.tog.on:after{left:21px;background:linear-gradient(180deg,#fff,#efeaf8)}
+.tile{border-radius:18px;padding:12px 14px;transition:transform .2s}
+.tile:hover{transform:translateY(-1px)}
+.tile.on{box-shadow:inset 0 1px 1px rgba(255,255,255,.4),inset 0 0 0 1.2px var(--acc2),0 0 24px rgba(142,203,255,.18),0 14px 40px rgba(0,0,0,.32);background:linear-gradient(180deg,rgba(142,203,255,.16),rgba(180,140,255,.06))}
+.tile .c{color:var(--acc2)}
+.hero{border-radius:20px}
+#toast{border-radius:99px;padding:8px 18px}
+.range input{accent-color:var(--acc2)}
+@media (max-width:940px){.row:has(.chips){grid-template-columns:1fr}.row:has(.chips)>:last-child{justify-self:start}.chips{justify-content:flex-start!important}}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:420px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 12px;border-radius:99px;font-size:13px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 .6px rgba(255,255,255,.14)}
+.chip button{padding:0;width:20px;height:20px;line-height:18px;border-radius:50%;font-size:14px;background:rgba(255,255,255,.08);box-shadow:none;color:var(--mut)}
+.chip button:hover{color:var(--fg);background:rgba(255,120,140,.3)}
+.chip .ty svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;vertical-align:-1px}.chip .ty:hover{background:rgba(142,203,255,.3)}
+.chip .ty.on{color:#0c1020;background:var(--acc2)}
+button.chip{font:inherit;font-size:13px;padding:5px 13px;border:0;color:var(--mut);cursor:pointer}button.chip.on{color:#14121a;background:linear-gradient(135deg,var(--acc),var(--acc2))}
+.chips input{width:170px;padding:4px 12px;font-size:13px}
+/* Images: a box to ask for one, and what it has made. */
+.make{display:flex;gap:8px;margin-top:16px;padding:7px;border-radius:99px}
+.make input{flex:1;width:auto;background:transparent;box-shadow:none;font-size:14.5px;min-width:0}
+.make input:focus{box-shadow:none}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.gal figure{margin:0;border-radius:16px;overflow:hidden;position:relative;aspect-ratio:1;cursor:zoom-in;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 .6px rgba(255,255,255,.12)}
+.gal img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s}
+.gal figure:hover img{transform:scale(1.04)}
+.gal figcaption{position:absolute;inset:auto 0 0;padding:22px 11px 8px;font-size:12px;line-height:1.3;background:linear-gradient(transparent,rgba(0,0,0,.75));opacity:0;transition:opacity .2s}
+.gal figure:hover figcaption{opacity:1}
+.gal .mk{display:grid;place-items:center;text-align:center;padding:14px;font-size:12.5px;cursor:default;background:linear-gradient(110deg,rgba(91,63,208,.35) 20%,rgba(142,203,255,.4) 45%,rgba(160,58,120,.35) 70%);background-size:240% 100%;animation:shim 2.4s linear infinite}
+@keyframes shim{from{background-position:120% 0}to{background-position:-120% 0}}
+#big{position:fixed;inset:0;z-index:9;display:none;place-items:center;padding:24px;background:rgba(5,5,9,.82);backdrop-filter:blur(14px)}
+#big.on{display:grid}#big img{max-width:100%;max-height:78vh;border-radius:18px;display:block;margin:0 auto}
+#big p{max-width:640px;margin:11px auto;color:var(--mut);font-size:13px;text-align:center}
+#big .r{display:flex;gap:8px;justify-content:center}
+.empty{color:var(--mut);padding:14px 0;font-size:13.5px}
+.fact{display:flex;gap:12px;align-items:center;padding:9px 0;border-top:1px solid rgba(255,255,255,.07)}
+.fact:first-child{border-top:0}.fact span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.fact button{width:26px;height:26px;padding:0;flex:none;color:var(--mut)}
+.box details{padding:10px 0;border-top:1px solid rgba(255,255,255,.07)}.box details:first-child{border-top:0}
+.box summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;list-style:none}.box summary b{font-weight:550}
+.box summary::-webkit-details-marker{display:none}.box details p{margin:6px 0 0;color:#c9c6cf;font-size:13.5px}
+.tile.no{opacity:.5}
+/* Your own personalities: a tile to make one, a pencil on each, and the editor below. */
+.tile.mine{position:relative}.tile.mine .pen{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:var(--mut);opacity:.75}
+.tile.mine .pen:hover{background:rgba(255,255,255,.12);color:var(--fg);opacity:1}.pen svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.tile.add{box-shadow:none;background:transparent;border:1.4px dashed rgba(255,255,255,.2);align-items:flex-start}
+.tile.add:hover{border-color:var(--acc2)}
+#ped{display:none;border-radius:20px;padding:16px 18px;margin-top:12px}#ped.on{display:block}
+#ped label{display:block;font-size:12.5px;color:var(--mut);margin:12px 0 5px 2px}#ped>label:first-child{margin-top:0}
+#ped input[type=text]{width:100%}
+textarea{font:inherit;font-size:14px;line-height:1.45;color:var(--fg);width:100%;resize:vertical;min-height:70px;border:0;border-radius:15px;padding:10px 14px;outline:none;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 .6px rgba(255,255,255,.14)}
+textarea:focus{box-shadow:inset 0 0 0 1px var(--acc2)}
+#ped .two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}#ped select{width:100%}
+#ped .r{display:flex;gap:8px;align-items:center;margin-top:16px;flex-wrap:wrap}#ped .r .s{flex:1;min-width:120px}
+.sw{display:flex;gap:8px;flex-wrap:wrap;padding:3px 2px}.sw button{width:26px;height:26px;padding:0;border-radius:50%;box-shadow:inset 0 1px 2px rgba(255,255,255,.4)}
+.sw button.on{outline:2px solid #fff;outline-offset:2px}
+.busy{background:linear-gradient(110deg,rgba(91,63,208,.55) 20%,rgba(142,203,255,.6) 45%,rgba(160,58,120,.55) 70%)!important;background-size:240% 100%!important;animation:shim 2.4s linear infinite;color:#fff!important}
+@media (max-width:520px){#ped .two{grid-template-columns:1fr}}
+@media (max-width:700px){aside{margin:8px 8px 0;border-radius:18px}.load{margin:8px 0 0}}
+#su-bar{height:6px;border-radius:3px;background:var(--card2);margin-top:10px;overflow:hidden;display:none}#su-bar i{display:block;height:100%;width:0;background:var(--acc);transition:width 1s linear}#su-from a{color:var(--acc2)}
+/* Meeting Buddy (meet.js): the first start, and the flight through the app. */
+#meet{position:fixed;inset:0;z-index:50;display:none;overflow:hidden;--dim:rgba(6,5,12,.6)}#meet.on{display:block}
+#meet::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 36%,#15111f,#07060b 62%);opacity:0;transition:opacity .9s;pointer-events:none}#meet.dark::before{opacity:1}
+
+body.new::after{content:"";position:fixed;inset:0;z-index:60;background:#07060b}        /* the first start opens in the dark */
+#m-hat{position:absolute;left:0;top:0;width:252px;transform-origin:0 0;pointer-events:none;transition:opacity .16s}
+#m-orb{position:absolute;left:0;top:0;pointer-events:none;transition:opacity .16s}
+#m-spot{position:absolute;border-radius:16px;opacity:0;pointer-events:none;box-shadow:0 0 0 200vmax var(--dim),0 0 0 1.5px rgba(255,255,255,.28),0 0 34px rgba(180,140,255,.3);transition:opacity .5s,left .8s cubic-bezier(.3,.9,.3,1),top .8s cubic-bezier(.3,.9,.3,1),width .8s cubic-bezier(.3,.9,.3,1),height .8s cubic-bezier(.3,.9,.3,1)}#m-spot.on{opacity:1}
+#m-say{position:absolute;left:0;top:0;max-width:min(290px,calc(100vw - 20px));box-sizing:border-box;padding:12px 16px;border-radius:18px;background:rgba(30,26,44,.94);box-shadow:inset 0 0 0 .6px rgba(255,255,255,.2),0 12px 40px rgba(0,0,0,.4);opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s}
+#m-say.on{opacity:1;visibility:visible}#m-say p{margin:0;font-size:15.5px;line-height:1.42;min-height:1.42em}#meet.dark:not(.brain) #m-say p{font-size:18px;text-align:center}
+#m-say.mini{padding:8px 14px}#m-say.mini .m-b{display:none}
+.m-b{display:flex;flex-wrap:wrap;gap:8px}.m-b:not(:empty){margin-top:12px}.m-b input{flex:1 1 170px;min-width:0}#meet.dark:not(.brain) .m-b{justify-content:center}
+body.touring main,body.touring aside{margin-bottom:50px!important}
+#m-foot{position:absolute;left:14px;right:14px;bottom:12px;display:flex;align-items:center;gap:6px;z-index:2}#m-foot button{font-size:12.5px;padding:5px 12px;background:rgba(20,17,30,.85)}#m-dots{flex:1;text-align:center;white-space:nowrap}
+#m-dots b{display:inline-block;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.22);margin:0 3px}#m-dots b.on{background:var(--acc)}#m-next{visibility:hidden}#m-next.on{visibility:visible}
+#m-set{display:none;position:absolute;inset:178px 0 54px;overflow:auto;padding:0 24px}#m-set>*{max-width:640px;margin:0 auto}#meet.brain #m-set{display:block}#m-set #su-intro{display:none}
+#m-cookie{position:absolute;left:auto;right:128px;bottom:52px;width:26px;height:26px;padding:0;border:0;background:none;box-shadow:none;opacity:0;visibility:hidden;transition:opacity .8s,transform .35s;transform:rotate(-14deg) scale(.8)}#m-cookie.on{opacity:.75;visibility:visible}#m-cookie.on:hover{opacity:1}#m-cookie.up{transform:translateY(-8px) scale(1.1);opacity:1}
+#m-cookie svg{width:26px;height:26px;display:block}#m-cookie circle[class^=b]{fill:#000;opacity:0}#m-cookie[data-bite] .b1{opacity:1}#m-cookie[data-bite="2"] .b2,#m-cookie[data-bite="3"] .b2{opacity:1}#m-cookie[data-bite="3"]{opacity:0!important}
+.m-ring{position:absolute;width:20px;height:20px;margin:-10px;border-radius:50%;border:2px solid rgba(200,175,255,.8);animation:mring .8s ease-out forwards;pointer-events:none}@keyframes mring{to{transform:scale(6);opacity:0}}
+.m-crumb{position:absolute;width:4px;height:4px;border-radius:50%;background:#dba463;animation:mcrumb .65s ease-in forwards;pointer-events:none}@keyframes mcrumb{to{transform:translate(var(--x),var(--y));opacity:0}}
+.m-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:560px){#m-foot button{padding:5px 9px;font-size:12px}#m-foot{gap:4px}#m-dots{display:none}#m-next{margin-left:auto}}
+/* While Buddy is being met (meet.js, hold): nothing behind it moves, and no glass is blurred again every frame. */
+.held *:not(#meet,#meet *),.held *:not(#meet,#meet *)::before,.held *:not(#meet,#meet *)::after{animation-play-state:paused!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.idle #bg i{animation-play-state:paused}        /* nor when you're in another window */
+@media (prefers-reduced-motion:reduce){#meet::before,#m-spot,#m-cookie{transition:none}.m-ring,.m-crumb{display:none}}
+</style>
+</head>
+<body class="{{NEW}}">
+<div id="bg"><i></i><i></i><i></i></div>
+<aside>
+ <div class="brand"><span class="dot" id="dot"></span><h1>buddy</h1></div>
+ <input id="q" type="search" placeholder="Search  ( / )" autocomplete="off" spellcheck="false">
+ <nav id="nav">
+  <a data-p="chat"><svg viewBox="0 0 24 24"><path d="M20 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg><span>Chat</span><em></em></a>
+  <a data-p="live"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Live talk</span><em></em></a>
+  <a data-p="buddy" id="nav-buddy"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M8 10.5v3M16 10.5v3"/></svg><span>Desk buddy</span><em></em></a>
+  <div class="sep">Settings</div>
+  <a data-p="setup"><svg viewBox="0 0 24 24"><path d="M12 3v11M7.500 10 12 14.500 16.500 10M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>Set up</span><em></em></a>
+  <a data-p="general"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>General</span><em></em></a>
+  <a data-p="answers"><svg viewBox="0 0 24 24"><path d="M20 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg><span>Answers</span><em></em></a>
+  <a data-p="personality"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.2 2 3.5 2 3.5-2 3.5-2M9 9.5h.01M15 9.5h.01"/></svg><span>Personality</span><em></em></a>
+  <a data-p="voice"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg><span>Voice</span><em></em></a>
+  <a data-p="memory"><svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h14v15H6.5a2.5 2.5 0 0 0 0 5H20"/></svg><span>Memory</span><em></em></a>
+  <a data-p="drawing"><svg viewBox="0 0 24 24"><path d="M18.4 2.6a2 2 0 0 1 3 3L12 15l-4 1 1-4z"/><path d="M7 16c-2 0-3 1.5-3 3s-1 2-2 2c3 1 7 0 7-3"/></svg><span>Images</span><em></em></a>
+  <a data-p="laptop"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg><span>Laptop</span><em></em></a>
+  <a data-p="tools"><svg viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 1 5-1.2l-2.6 2.6 1.9 1.9 2.6-2.6a4 4 0 0 1-5.4 4.8L8.6 19.4a2 2 0 0 1-2.9 0l-.6-.6a2 2 0 0 1 0-2.9l7.4-7.4a4 4 0 0 1 2-2z"/></svg><span>Tools</span><em></em></a>
+  <a data-p="discord"><svg viewBox="0 0 24 24"><path d="M8 6.5c2.6-.8 5.4-.8 8 0 2 2.700 3.300 6 3.500 9.500-1.500 1.200-3 1.900-4.500 2.200l-1-1.800M8 6.500C6 9.200 4.700 12.500 4.500 16c1.500 1.200 3 1.900 4.500 2.200l1-1.800M7.500 15.500c3 1.300 6 1.300 9 0"/><path d="M9.300 12h.01M14.700 12h.01"/></svg><span>Discord</span><em></em></a>
+  <a data-p="advanced"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span>Advanced</span><em></em></a>
+  <a data-p="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.300 9.200a2.800 2.800 0 1 1 4.200 2.600c-1 .6-1.500 1.100-1.500 2.200M12 17h.01"/></svg><span>Help</span><em></em></a>
+ </nav>
+ <div id="status">…</div>
+</aside>
+
+<main id="main">
+<!-- Nothing loads when the brain starts: this, a question, or talking to it does. -->
+<div class="load" id="load"><div class="what"><b id="loadwhat">…</b><span class="s" id="loadsub"></span></div>
+ <button id="bionic" onclick="act('start_bionic','starting Bionic')" style="display:none">Start Bionic</button>
+ <button id="loadbtn" onclick="loadBtn()">Load</button></div>
+<div class="wrap">
+<div class="warn" id="warn"></div>
+
+<!-- Every searchable thing is a .row (or a .tile); data-s adds words it should also match. -->
+<section class="pane" id="p-setup" data-title="Set up" data-s="set up setup install download model voice hardware graphics card vram ram recommended">
+ <h2>Set up</h2>
+ <div id="su-home"><div id="su-body">
+ <div class="s" id="su-intro"></div>
+ <div class="group"><h3>This PC</h3><div class="box"><div class="row"><div style="flex:1"><b id="su-card"></b><span class="s" id="su-hw"></span></div></div></div></div>
+ <div class="group" id="su-models"><h3>Its model</h3><div class="tiles p" id="su-tiles"></div></div>
+ <div class="group"><h3>Its voice</h3><div class="box">
+  <div class="row flip" id="su-voice" data-s="kokoro voice" onclick="suVoice()"><div><b>Kokoro</b><span class="s" id="su-voicehelp"></span></div><span class="tog" id="t-suvoice"></span></div>
+ </div></div>
+ <div class="hero row" id="su-go"><div style="flex:1"><b id="su-what"></b><span class="s" id="su-sub" style="display:block"></span>
+   <div id="su-bar"><i></i></div></div><button class="go" id="su-btn" onclick="suGo()"></button></div>
+ <div class="s" id="su-from">From their makers' own pages: <a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">llama.cpp</a> (MIT), <a href="https://huggingface.co/lmstudio-community/gemma-4-E2B-it-GGUF" target="_blank" rel="noopener">Gemma 4</a> and <a href="https://github.com/thewh1teagle/kokoro-onnx" target="_blank" rel="noopener">Kokoro</a> (Apache 2.0); the links open your browser. Everything goes into the folder .buddy in your user folder.</div>
+ </div></div>
+ <div class="group" id="su-icon"><div class="box"><div class="row" data-s="desktop shortcut icon start"><div style="flex:1"><b>Desktop icon</b><span class="s">puts Buddy on your desktop, so you don’t need its folder to start it</span></div><button onclick="act('shortcut', 'putting Buddy on your desktop')">Add</button></div></div></div>
+</section>
+
+<section class="pane" id="p-general" data-title="General" data-s="general">
+ <h2>General</h2>
+ <div class="group"><div class="box">
+  <div class="row flip" data-s="on off enable brain answers lines stories" onclick="flip('on')"><div><b>Brain on</b><span class="s">answers, idle lines and stories; off, it stays quiet (a buddy is just its eyes)</span></div><span class="tog" id="t-on"></span></div>
+  <div class="row flip" data-s="speak voice out loud mute talk silent" onclick="flip('speak')"><div><b>Speak answers</b><span class="s">out loud on the laptop; off, they're only written (in the chat, or on the buddy)</span></div><span class="tog" id="t-speak"></span></div>
+  <div class="row flip" data-s="pet screen desktop eyes corner bubble float hotkey ctrl alt b" onclick="flip('pet')"><div><b>Pet on the screen</b><span class="s">its eyes in a corner, answers in a bubble; click it or press Ctrl+Alt+B to type</span></div><span class="tog" id="t-pet"></span></div>
+  <div class="row flip" data-s="stories dream away morning unasked" onclick="flip('stories')"><div><b>Stories</b><span class="s">a dream in the morning, what happened while you were away</span></div><span class="tog" id="t-stories"></span></div>
+  <div class="row flip" data-s="game mode games play nap free card" onclick="flip('game_mode')"><div><b>Game mode</b><span class="s" id="game"></span></div><span class="tog" id="t-game_mode"></span></div>
+ </div></div>
+ <div class="group" id="xmas" style="display:none"><h3>Christmas</h3><div class="box">
+  <div class="row flip" data-s="santa hat christmas xmas december pet orb" onclick="flip('hat')"><div><b>Santa hat</b><span class="s">Buddy wears one on your screen, until the 6th of January</span></div><span class="tog" id="t-hat"></span></div>
+  <div class="row flip" data-s="snow christmas xmas december winter" onclick="flip('snow')"><div><b>Snow</b><span class="s">in this window, over everything and in nobody’s way</span></div><span class="tog" id="t-snow"></span></div>
+ </div></div>
+ <div class="group"><h3>ESP32 buddy</h3><div class="box">
+  <div class="row" data-s="esp32 buddy address url ip hardware device connect optional"><div><b>Buddy's address</b><span class="s" id="buddyhelp"></span></div>
+   <input id="buddy" type="text" placeholder="none: the laptop is the buddy" spellcheck="false" autocomplete="off" onchange="set('buddy', this.value.trim())"></div>
+ </div></div>
+ <div class="group"><h3>Tools</h3><div class="box">
+  <div class="row" data-s="lines idle write fresh"><div><b>Idle lines</b><span class="s">fresh things to say unasked (loads the model)</span></div><button onclick="act('write_lines','writing new lines (loads the model)')">Write new lines</button></div>
+  <div class="row" data-s="log debug"><div><b>Log</b><span class="s">what the brain did and why, as a text file</span></div><button onclick="act('open_log','opening the log')">Open the log</button></div>
+ </div></div>
+</section>
+
+<section class="pane" id="p-answers" data-title="Answers" data-s="answers model brain">
+ <h2>Answers</h2>
+ <div class="s">How it thinks and answers. A preset sets several of these in one click.</div>
+ <div class="group" data-s="preset presets quick combination"><h3>Presets</h3>
+  <div class="tiles p" id="presets"></div>
+  <div class="mix" id="mix">Your own mix: none of the presets matches the settings below.</div>
+ </div>
+ <div class="group"><h3>Settings</h3><div class="box">
+  <div class="row" data-s="llm gemma qwen llama mistral e2b e4b genius uncensored"><div><b>Model</b><span class="s" id="modelhelp"></span></div><select id="model" onchange="set('model',this.value)"></select></div>
+  <div class="row" data-s="style careful quick accurate instant whisper transcript speed"><div><b>Listening</b><span class="s" id="stylehelp"></span></div><div class="seg" id="style"></div></div>
+  <div class="row" data-s="length short long line sentence"><div><b>Answer length</b><span class="s" id="lengthhelp"></span></div><div class="seg" id="length"></div></div>
+  <div class="row" data-s="escalate genius hard questions think qwen maths code"><div><b>Hard questions to the Genius</b><span class="s" id="h-escalate"></span></div><div class="seg" id="escalate"></div></div>
+  <div class="row flip" data-s="autocomplete predict suggest tab finish sentence" onclick="flip('autocomplete')"><div><b>Finish my sentences</b><span class="s">in the chat, in grey while you type; Tab takes it. Only while the model's loaded anyway</span></div><span class="tog" id="t-autocomplete"></span></div>
+ </div></div>
+ <div class="group"><h3>Your own models</h3><div class="box">
+  <div class="row" data-s="server address url ollama llama.cpp vllm openai compatible lm studio bionic engine"><div><b>Model server</b><span class="s" id="serverhelp"></span></div>
+   <input id="server" type="text" spellcheck="false" autocomplete="off" onchange="set('server', this.value.trim())"></div>
+  <div class="row flip" data-s="own engine without lm studio bionic llama.cpp" onclick="flip('own_engine')"><div><b>Run the chat model itself</b><span class="s">always, even while LM Studio or Bionic is open. Off: it uses that while it’s open, and runs the model itself when it isn’t</span></div><span class="tog" id="t-own_engine"></span></div>
+  <div class="row" data-s="genius big model file gguf path"><div><b>Genius model file</b><span class="s">the big one for hard questions: any .gguf, run with its experts in RAM (made for MoE models)</span></div>
+   <input id="genius_model" type="text" spellcheck="false" autocomplete="off" onchange="set('genius_model', this.value.trim())"></div>
+  <div class="row" data-s="llama.cpp llama-server folder engine path live talk genius lm studio bionic"><div><b>llama.cpp folder</b><span class="s">what runs live talk and the Genius: the folder with llama-server.exe. Empty: Set up’s, else LM Studio’s</span></div>
+   <input id="llama_dir" type="text" spellcheck="false" autocomplete="off" placeholder="automatic" onchange="set('llama_dir', this.value.trim())"></div>
+  <div class="row" data-s="models folder gguf path live talk lm studio bionic"><div><b>Models folder</b><span class="s">your .gguf files for live talk and pictures, looked in before Set up’s and LM Studio’s</span></div>
+   <input id="models_dir" type="text" spellcheck="false" autocomplete="off" placeholder="automatic" onchange="set('models_dir', this.value.trim())"></div>
+ </div></div>
+</section>
+
+<section class="pane" id="p-personality" data-title="Personality" data-s="mode personality character who it is">
+ <h2>Personality</h2>
+ <div class="s">Who it is: its personality and its own voice. You can also say "switch to sprocket mode".</div>
+ <div class="group"><h3>Mode</h3><div class="tiles m" id="modes"></div></div>
+ <div class="group"><h3>Yours</h3><div class="tiles m" id="mine"></div>
+  <div class="glass" id="ped">
+   <label for="pname">Name</label><input type="text" id="pname" maxlength="24" placeholder="Captain Biscuit" spellcheck="false">
+   <label for="pabout">What are they like? A few words will do</label><textarea id="pabout" maxlength="1000" placeholder="a retired pirate who now bakes, grumpy but soft, always talks about the sea"></textarea>
+   <div class="r"><button class="go" id="pwrite" onclick="personaWrite()">Write it up</button><span class="s" id="pnote">the model turns it into a full character you can still change</span></div>
+   <div id="pmore">
+    <label for="ptag">In a few words</label><input type="text" id="ptag" maxlength="60">
+    <label for="pwho">The character, as the model reads it</label><textarea id="pwho" maxlength="1500" style="min-height:130px"></textarea>
+    <div class="two"><div><label for="pcar">Caramel voice</label><select id="pcar"></select></div><div><label for="pkok">Kokoro voice</label><select id="pkok"></select></div>
+     <div><label for="peyes">Eyes while it talks</label><select id="peyes"></select></div><div><label>Colour</label><div class="sw" id="pcol"></div></div></div>
+   </div>
+   <div class="r"><button class="go" id="psave" onclick="personaSave()">Save and use</button><button onclick="personaClose()">Cancel</button><span class="s"></span><button id="pdel" onclick="personaDelete()">Delete</button></div>
+  </div></div>
+</section>
+
+<section class="pane" id="p-voice" data-title="Voice" data-s="voice sound audio">
+ <h2>Voice</h2>
+ <div class="group"><div class="box">
+  <div class="row" data-s="who speaks caramel kokoro windows robot tts"><div><b>Voice</b><span class="s">each mode brings the one that suits it; pick any other you like, until the next mode or preset</span></div><select id="voice" onchange="set('voice',this.value)"></select></div>
+  <div class="row flip" data-s="feelings tone emotion happy excited" onclick="flip('feel_voice')"><div><b>Feelings in the voice</b><span class="s" id="feelhelp">happy, excited, serious tones</span></div><span class="tog" id="t-feel_voice"></span></div>
+  <div class="row" data-s="test hear try sample"><div><b>Test the voice</b><span class="s">speaks one line out loud</span></div><button onclick="act('test_voice','speaking a test line')">Test</button></div>
+ </div><div class="note" id="voicest" style="margin-top:6px"></div></div>
+ <div class="group"><h3>Devices</h3><div class="box">
+  <div class="row" data-s="speaker output headphones device"><div><b>Speaker</b><span class="s">where it talks</span></div><select id="speaker" onchange="set('speaker',this.value)"></select></div>
+  <div class="row" data-s="microphone mic input hear ears questions"><div><b>Microphone</b><span class="s">for questions (hold the buddy's pad)</span></div><select id="mic" onchange="set('mic',this.value)"></select></div>
+ </div></div>
+</section>
+
+<section class="pane" id="p-live" data-title="Live talk" data-s="live talk conversation realtime real-time">
+ <h2>Live talk</h2>
+ <div class="hero row" data-s="start stop window">
+  <div><b>A real-time conversation at the laptop</b><span class="s" style="display:block">It guesses how your sentence ends while you talk (or type) and answers the moment you stop. It frees the graphics card while it runs.</span>
+   <div class="note" id="livest" style="margin-top:6px"></div></div>
+  <button id="live" class="go" onclick="liveBtn()">Start (opens a window)</button>
+ </div>
+ <div class="group"><h3>When it starts</h3><div class="box">
+  <div class="row" data-s="live who character winston unhinged yours"><div><b>Who</b><span class="s" id="h-live_who"></span></div><select id="live_who" onchange="set('live_who', this.value)"></select></div>
+  <div class="row" data-s="live model gemma e4b e2b"><div><b>Model</b><span class="s" id="h-live_model"></span></div><select id="live_model" onchange="set('live_model', this.value)"></select></div>
+  <div class="row" data-s="live voice kokoro caramel lewis heart"><div><b>Voice</b><span class="s" id="h-live_voice"></span></div><select id="live_voice" onchange="set('live_voice', this.value)"></select></div>
+  <div class="row" data-s="live mic microphone headset"><div><b>Microphone</b><span class="s">open the whole time it runs</span></div><select id="live_mic" onchange="set('live_mic', this.value)"></select></div>
+ </div></div>
+</section>
+
+<section class="pane" id="p-memory" data-title="Memory" data-s="memory remember diary vault obsidian notes">
+ <h2>Memory</h2>
+ <div class="s">All in a folder of plain notes on this laptop (an Obsidian vault works): edit or delete anything there.</div>
+ <div class="group"><div class="box">
+  <div class="row flip" data-s="remember forget diary recall" onclick="flip('memory')"><div><b>Memory</b><span class="s">"remember that…" and "forget…", and a diary of your chats it can look back on</span></div><span class="tog" id="t-memory"></span></div>
+  <div class="row" data-s="folder vault open files"><div><b>Memory folder</b><span class="s">About you, Forgotten, and the diary</span></div><button onclick="act('open_vault','opening the memory folder')">Open</button></div>
+ </div></div>
+ <div class="group"><h3>What it knows about you</h3><div class="box" id="facts"></div>
+  <div class="make glass" style="margin-top:10px"><input type="text" id="factadd" placeholder="Something it should remember…" maxlength="300"><button class="go" onclick="factAdd()">Remember</button></div></div>
+ <div class="group"><h3>Diary</h3><div class="box" id="diary"></div></div>
+</section>
+
+<section class="pane" id="p-drawing" data-title="Images" data-s="images image generation generate drawing draw picture photo paint art z-image">
+ <h2>Images</h2>
+ <div class="s">Real pictures from an image model (Z-Image Turbo) on this laptop: "make an image of…", "draw me a…", <code>/image</code> in the chat, or a picture in live talk. Not live talk's whiteboard sketches.</div>
+ <form class="make glass" onsubmit="makeImage();return false"><input type="text" id="imgp" placeholder="A lighthouse in a storm, oil painting…" maxlength="1000"><button class="go" id="imgb">Make it</button></form>
+ <div class="group"><div class="gal" id="gal"></div></div>
+ <div class="group"><div class="box">
+  <div class="row flip" data-s="drawing draw picture image paint on off" onclick="flip('drawing')"><div><b>Image generation</b><span class="s">real pictures, made on the graphics card</span></div><span class="tog" id="t-drawing"></span></div>
+  <div class="row" data-s="size resolution wide tall"><div><b>Size</b><span class="s" id="h-draw_size"></span></div><div class="seg" id="draw_size"></div></div>
+  <div class="row" data-s="quality steps speed fast"><div><b>Quality</b><span class="s" id="h-draw_quality"></span></div><div class="seg" id="draw_quality"></div></div>
+ </div></div>
+ <div class="group"><h3>How it makes them</h3><div class="box">
+  <div class="row flip" data-s="prompt rewrite improve uncensored" onclick="flip('draw_rewrite')"><div><b>Add detail to my words</b><span class="s">a small model adds style, light and colour after what you said (~3 s); off: your words exactly</span></div><span class="tog" id="t-draw_rewrite"></span></div>
+  <div class="row flip" data-s="free card speed fast gpu vram" onclick="flip('draw_free')"><div><b>Free the graphics card for images</b><span class="s">at the desk: the chat model and voice step aside, so a picture comes about twice as fast; they load again on your next question</span></div><span class="tog" id="t-draw_free"></span></div>
+  <div class="row flip" data-s="open show screen" onclick="flip('draw_open')"><div><b>Open it when it's done</b><span class="s">at the desk; live talk shows it on its whiteboard</span></div><span class="tog" id="t-draw_open"></span></div>
+  <div class="row" data-s="folder pictures saved"><div><b>Pictures folder</b><span class="s">every picture is saved there</span></div><button onclick="act('open_drawings','opening the pictures folder')">Open</button></div>
+ </div></div>
+</section>
+
+<section class="pane" id="p-laptop" data-title="Laptop" data-s="laptop control computer pc">
+ <h2>Laptop</h2>
+ <div class="group"><div class="box">
+  <div class="row flip" data-s="hands control music media volume open apps lock screen spotify pause" onclick="flip('laptop')"><div><b>Hands on the laptop</b><span class="s">"pause the music", "volume down", "open Notepad", "write a haiku in Notepad", "lock the screen"</span></div><span class="tog" id="t-laptop"></span></div>
+  <div class="row" data-s="apps list allowed config open_apps"><div><b>Apps it may open</b><span class="s">only these: × takes one off, the box adds one of the apps installed here. When you ask, the pencil lets it type there and the hand lets it press the app’s buttons; Esc stops either</span></div>
+   <div class="chips" id="appslist"></div></div>
+  <div class="row flip" data-s="screen clipboard look see window copied privacy" onclick="flip('screen')"><div><b>Your screen and clipboard</b><span class="s">looked at only when you ask: "what does this error mean", "make what I copied politer". The picture is never saved</span></div><span class="tog" id="t-screen"></span></div>
+ </div></div>
+</section>
+
+<section class="pane" id="p-tools" data-title="Tools" data-s="tools web search calculator files permissions">
+ <h2>Tools</h2>
+ <div class="s">Used only when you ask for them in the chat, never because a page or a file says so. None of them changes, deletes or starts anything.</div>
+ <div class="group"><h3>Looking things up</h3><div class="box">
+  <div class="row" data-s="web search internet wikipedia google look up online privacy"><div><b>Web search</b><span class="s" id="h-web"></span></div><div class="seg" id="tool_web"></div></div>
+  <div class="row" data-s="searxng server address whole web"><div><b>The whole web</b><span class="s">the address of your <a href="https://docs.searxng.org/admin/installation.html" target="_blank" rel="noopener" title="Opens your browser">SearXNG</a>, a free search engine you run yourself. Empty: Wikipedia. Its settings.yml needs <i>json</i> under search: formats</span></div>
+   <input id="searxng" type="text" spellcheck="false" autocomplete="off" placeholder="Wikipedia only" onchange="set('searxng', this.value.trim())"></div>
+ </div></div>
+ <div class="group"><h3>Sums</h3><div class="box">
+  <div class="row" data-s="calculator sums maths numbers"><div><b>Calculator</b><span class="s">"what's 17 × 23", "15% of 80": worked out exactly. Small models guess</span></div><div class="seg" id="tool_calc"></div></div>
+ </div></div>
+ <div class="group"><h3>Your files</h3><div class="box">
+  <div class="row" data-s="files read list documents notes folder"><div><b>Reading files</b><span class="s">"what files are in my Uni folder", "summarise biology.md": text files only (notes, code, CSV). Not from Discord</span></div><div class="seg" id="tool_files"></div></div>
+  <div class="row" data-s="folders allowed pick"><div><b>Folders it may read in</b><span class="s" id="h-folders"></span></div><div class="chips" id="folders"></div></div>
+ </div></div>
+</section>
+
+<section class="pane" id="p-discord" data-title="Discord" data-s="discord phone away message bot remote">
+ <h2>Discord</h2>
+ <div class="s">Talk to it from your phone or anywhere: direct messages, or an @mention in a server it's in. Pictures, text files and voice messages work too.</div>
+ <div class="group"><div class="box">
+  <div class="row flip" data-s="discord on off bot" onclick="flip('discord')"><div><b>On Discord</b><span class="s" id="h-discord">off</span></div><span class="tog" id="t-discord"></span></div>
+  <div class="row" data-s="server invite add"><div><b>Add it to a server</b><span class="s">it needs one server in common with you before you can message it (one of your own, with only you in it, is fine)</span></div><button id="dcinvite" onclick="act('discord_invite','opening Discord in your browser')">Add</button></div>
+  <div class="row" data-s="voice channel call live talk join leave"><div><b>Talk in a voice channel</b><span class="s">join one, then write "join" to it (in a server, tag it: "@Buddy join"); "leave" ends it. It hears only you, but everyone there hears it: nothing it remembers about you comes up. Written questions still get answers meanwhile, from the same model; graphs and (smaller) pictures you ask for out loud are sent where you wrote "join", or after the call if there's no room on the card</span></div><span></span></div>
+  <div class="row" data-s="soundboard sounds airhorn"><div><b>Soundboard</b><span class="s">while it's in a voice channel, say or write "play the airhorn" (or any sound on that server); "soundboard" lists them. The server has to let it use the soundboard</span></div><span></span></div>
+  <div class="row flip" data-s="proactive first unasked message me" onclick="flip('discord_first')"><div><b>It messages you first</b><span class="s">now and then, privately: a good morning, a thought, how the day went. At most twice a day, between 9 and 21, and only while you're away from the laptop, which has to be on. If you don't answer it writes less, then stops until you do. "Stop messaging me" switches it off from there. It loads the model for it</span></div><span class="tog" id="t-discord_first"></span></div>
+  <div class="row" data-s="try one now message"><div><b>Try it</b><span class="s">one message to your phone, right now</span></div><button id="dcfirst" onclick="act('discord_first','writing to you on Discord')">Send one now</button></div>
+  <div class="row" data-s="timer reminder ping"><div><b>Timers and focus sessions</b><span class="s">set there, they run at your desk too, and it tells you on Discord when one's over</span></div><span></span></div>
+ </div></div>
+ <div class="group"><h3>Friends</h3><div class="box">
+  <div class="row" data-s="friends people others server share"><div><b>Friends can use it in</b><span class="s" id="h-dcservers">the servers you switch on here: anyone in them can @mention it</span></div><div class="chips" id="dcservers"></div></div>
+  <div class="row flip" data-s="friends pictures images draw" onclick="flip('discord_draw')"><div><b>Friends may ask for pictures</b><span class="s">made on your graphics card. Nothing sexual or gory is made on Discord, for you either: Gemma E2B checks the request and the finished picture. No check is perfect</span></div><span class="tog" id="t-discord_draw"></span></div>
+  <div class="row"><div><b>What they can't do</b><span class="s">message it privately, set timers, change its personality, touch this laptop, or learn anything about you, not even whether you're here. They can chat, plot graphs, and play its soundboard while it's in a voice channel. They get the personality you have on, and at most 12 questions in 10 minutes each. What they ask is in the app's chats</span></div><span></span></div>
+ </div></div>
+ <div class="group"><h3>Setting it up, once (~3 minutes)</h3><div class="box">
+  <div class="row" data-s="create make bot developer application"><div><b>1. Make your bot</b><span class="s">on Discord's developer page: New Application, and give it a name. That's what it's called on Discord</span></div><button onclick="act('discord_make','opening Discord\u2019s developer page in your browser')">Open page</button></div>
+  <div class="row" data-s="token password key"><div><b>2. Copy its token</b><span class="s">there, under Bot: Reset Token, then Copy. Paste it into this file and save. It's like a password: only put it there</span></div><button onclick="act('discord_token','opening the token file')">Open file</button></div>
+  <div class="row" data-s="tag mention message content intent"><div><b>Optional: no tagging in its own channels</b><span class="s" id="h-dcwhole">on that page, under Bot, switch on Message Content Intent. Then it answers every message in channels named after it, like #ask-buddy, and in its voice channel's chat. It ignores the rest</span></div><span></span></div>
+  <div class="row"><div><b>3. Switch it on, then add it to a server</b><span class="s">both above. Then find it in that server's member list and send it a message</span></div><span></span></div>
+ </div></div>
+ <div class="group"><h3>Good to know</h3><div class="box">
+  <div class="row"><div><b>It answers you</b><span class="s">whoever made the bot, and friends only where you switch it on. Everyone else is ignored</span></div><span></span></div>
+  <div class="row"><div><b>Nothing on the laptop from there</b><span class="s">no typing, apps, music, screen, clipboard or camera. In a server, what it remembers about you stays out of it too</span></div><span></span></div>
+  <div class="row"><div><b>It runs here</b><span class="s">the model stays on this laptop, so it only answers while the laptop's on; your messages with it do pass through Discord</span></div><span></span></div>
+ </div></div>
+</section>
+
+<section class="pane" id="p-advanced" data-title="Advanced" data-s="advanced hardware quality timings">
+ <h2>Advanced</h2>
+ <div class="s">Hardware, quality and timings.</div>
+ <div class="group"><div class="box" id="advanced"></div></div>
+</section>
+
+<div id="nomatch">No setting matches that.</div>
+</div>
+<!-- The chat and the buddy's own dashboard fill the window: pages of their own, inside. -->
+<section class="pane" id="p-help" data-title="Help" data-s="help how what can it do shortcuts problem trouble tour welcome">
+ <h2>Help</h2>
+ <div class="group"><h3>Things to say</h3><div class="box" id="help-say"></div></div>
+ <div class="group"><h3>Good to know</h3><div class="box">
+  <div class="row" data-s="hotkey shortcut keys"><div><b>Ctrl+Alt+B</b><span class="s">talk to Buddy from anywhere. In the chat, / shows every command and Tab finishes your sentence</span></div></div>
+  <div class="row" data-s="private internet online cloud"><div><b>Where it all happens</b><span class="s">on this PC: the chat, the voice and the pictures. It goes online for downloads, and for Discord if you switch it on</span></div></div>
+  <div class="row" data-s="close quit tray icon"><div><b>Closing this window</b><span class="s">Buddy stays, as two eyes next to the clock. Quit it there with a right click</span></div></div>
+ </div></div>
+ <div class="group"><h3>If something's off</h3><div class="box">
+  <div class="row" data-s="no answer asleep model"><div><b>It doesn't answer</b><span class="s">it needs a model: Set up shows whether it has one. With LM Studio, that has to be open</span></div><button onclick="show('setup')">Set up</button></div>
+  <div class="row" data-s="silent sound mute speaker robot"><div><b>It's silent, or sounds like a robot</b><span class="s">check the speaker and the voice; Set up gets it a natural one</span></div><button onclick="show('voice')">Voice</button></div>
+  <div class="row" data-s="slow speed graphics card game"><div><b>It's slow</b><span class="s">the first answer loads the model. After that: a smaller model, or shorter answers</span></div><button onclick="show('answers')">Answers</button></div>
+  <div class="row" data-s="log bug report error"><div><b>Something else</b><span class="s">the log says what happened. It has parts of your chats in it: read it before you share it</span></div><button onclick="act('open_log','opening the log')">Open the log</button></div>
+  <div class="row" data-s="tour walk through show around"><div><b>Show me around</b><span class="s">Buddy floats through the app and explains it</span></div><button onclick="Meet.around()">Go</button></div>
+  <div class="row" data-s="tour welcome again start"><div><b>The welcome</b><span class="s">once more, from the start</span></div><button onclick="Meet.whole()">Show it</button></div>
+ </div></div>
+</section>
+
+<section class="pane full" id="p-chat" data-title="Chat"><iframe id="chatf" title="Chat"></iframe></section>
+<section class="pane full" id="p-buddy" data-title="Desk buddy"><div class="note" id="buddynote"></div><iframe id="buddyf" title="The desk buddy's dashboard"></iframe></section>
+</main>
+<div id="toast"></div>
+<div id="big"><div><img id="bigimg" alt=""><p id="bigp"></p><div class="r"><button onclick="again()">Make another</button><button onclick="$('big').classList.remove('on')">Close</button></div></div></div>
+<script src="/meet.js"></script>
+<script src="/snow.js"></script>
+<script>for(const [e, on] of [['blur', 1], ['focus', 0]]) addEventListener(e, () => document.documentElement.classList.toggle('idle', !!on && !document.hasFocus()));</script>
+<script>
+const TOKEN = "{{TOKEN}}", $ = i => document.getElementById(i);
+let S = null, O = null, lost = false; setTimeout(() => document.body.classList.remove('new'), 8000);
+function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2200)}
+async function post(path, body){
+  try{
+    const r = await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Token':TOKEN},body:JSON.stringify(body)});
+    const j = await r.json();
+    if(!r.ok){toast(j.error||'that didn\u2019t work');return}
+    S = j; render();
+  }catch(e){toast('the brain isn\u2019t answering')}
+}
+const set = (key, value) => post('/api/set', {key, value});
+const act = (action, what) => {toast(what); post('/api/do', {action})};
+function flip(k){ if(!S) return; set(k, !(k in S.config ? S.config[k] : S[k])) }
+
+// ── Sections: one at a time, remembered across openings of the window. ──
+$('q').value = '';      // a reload brings back the old search text
+const panes = [...document.querySelectorAll('.pane')], links = [...document.querySelectorAll('nav a')];
+function show(p){
+  if(!$('p-'+p)) p = 'chat';
+  if(p === 'chat' && !$('chatf').src) $('chatf').src = '/chat';
+  if(p === 'buddy') buddyFrame();
+  if(p === 'memory') memories();
+  if(p === 'drawing') images();
+  panes.forEach(x => x.classList.toggle('cur', x.id === 'p-'+p));
+  links.forEach(a => a.classList.toggle('cur', a.dataset.p === p));
+  try{ localStorage.setItem('pane', p) }catch(e){}
+  if(location.hash !== '#'+p) history.replaceState(null, '', '#'+p);
+  $('main').scrollTop = 0;
+}
+// From a search: leave it, open the section and point at the setting.
+function jump(p, el){
+  $('q').value = ''; filter(); show(p);
+  if(el){ el.scrollIntoView({block:'center'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
+}
+// Search: every section with a match shows at once, under its title, with only the
+// matching settings; the sidebar counts them. A section whose title matches shows
+// whole. Enter (or a click in the sidebar) leaves the search at that setting.
+const words = () => $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+const hit = (el, w) => w.every(x => (el.textContent + ' ' + (el.dataset.s||'') + ' ' + ((el.closest('.group')||{}).dataset||{}).s).toLowerCase().includes(x));
+function firstHit(p){ return $('p-'+p).querySelector('.row:not(.hide), .tile:not(.hide)') }
+function filter(){
+  const w = words(), q = w.length > 0;
+  document.body.classList.toggle('searching', q);
+  let any = false;
+  for(const pane of panes){
+    const whole = q && w.every(x => (pane.dataset.title + ' ' + (pane.dataset.s||'')).toLowerCase().includes(x));
+    let n = 0;
+    for(const it of pane.querySelectorAll('.row, .tile')){
+      const ok = !q || whole || hit(it, w);
+      it.classList.toggle('hide', !ok); if(q && ok) n++;
+    }
+    for(const g of pane.querySelectorAll('.group'))
+      g.classList.toggle('hide', q && !g.querySelector('.row:not(.hide), .tile:not(.hide)'));
+    pane.classList.toggle('has', n > 0);
+    const a = links.find(a => 'p-'+a.dataset.p === pane.id);
+    a.classList.toggle('dim', q && !n); a.querySelector('em').textContent = q && n ? n : '';
+    any = any || n > 0;
+  }
+  // A hidden first row would leave its hairline on top of the box.
+  for(const box of document.querySelectorAll('.box')){
+    let first = true;
+    for(const r of box.children){ if(r.classList.contains('hide')) continue; r.style.borderTop = first ? '0' : ''; first = false }
+  }
+  $('nomatch').style.display = q && !any ? 'block' : 'none';
+}
+links.forEach(a => a.onclick = () => {
+  const p = a.dataset.p;
+  if(words().length) jump(p, firstHit(p)); else show(p);
+});
+// The tray opens it at a section (#chat, #general, #buddy); otherwise where you left it.
+show(location.hash.slice(1) || (()=>{ try{ return localStorage.getItem('pane') }catch(e){} })() || 'chat');
+window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+// The desk buddy's own dashboard, loaded when that section opens (it's another device).
+function buddyFrame(){
+  if(!S) return;
+  const f = $('buddyf'), url = S.buddy_url ? S.buddy_url + '/' : '';
+  $('buddynote').textContent = !url ? 'No desk buddy set: add its address under General.'
+    : S.buddy_ok ? '' : 'Your desk buddy isn\u2019t answering right now (the brain looks for it every 20 s).';
+  f.classList.toggle('hide', !url || !S.buddy_ok);
+  if(url && S.buddy_ok && f.dataset.u !== url){ f.dataset.u = url; f.src = url }
+}
+$('q').addEventListener('input', filter);
+$('q').addEventListener('keydown', e => {
+  if(e.key === 'Escape'){ $('q').value = ''; filter(); $('q').blur() }
+  if(e.key === 'Enter'){ const p = panes.find(p => p.classList.contains('has')); if(p){ jump(p.id.slice(2), firstHit(p.id.slice(2))); $('q').blur() } }
+});
+document.addEventListener('keydown', e => {
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if((e.key === '/' && !typing) || (e.key === 'f' && (e.ctrlKey || e.metaKey))){ e.preventDefault(); $('q').focus(); $('q').select() }
+});
+
+// Controls are built once per set of choices; a refresh only moves the highlight
+// (rebuilt every 1.5 s, a click landing mid-refresh was lost).
+function build(el, h, wire){ if(el.dataset.h !== h){ el.innerHTML = h; el.dataset.h = h; wire(); filter() } }
+function seg(el, items, cur, key){
+  if(typeof el === 'string') el = $(el);
+  build(el, items.map(([v,l]) => `<button>${esc(l)}</button>`).join(''),
+        () => el.querySelectorAll('button').forEach((b,i) => b.onclick = () => set(key, items[i][0])));
+  el.querySelectorAll('button').forEach((b,i) => b.classList.toggle('on', cur !== null && String(items[i][0]) === String(cur)));
+}
+function tiles(id, items, cur, key){        // [value, name, what it's like, what's in it]
+  const el = $(id);
+  build(el, items.map(([v,n,d,c]) => `<button class="tile" data-s="${esc(v)}"><b>${esc(n)}</b>`
+        + (d ? `<span class="s">${esc(d)}</span>` : '') + (c ? `<span class="c">${esc(c)}</span>` : '') + '</button>').join(''),
+        () => el.querySelectorAll('button').forEach((b,i) => b.onclick = () => set(key, items[i][0])));
+  el.querySelectorAll('button').forEach((b,i) => b.classList.toggle('on', String(items[i][0]) === String(cur)));
+}
+function fill(id, items, cur){        // a select's options, keeping focus and grouping
+  const el = $(id); if(document.activeElement === el) return;
+  let h = '', grp = null;
+  for(const [v,l,g] of items){
+    if(g !== undefined && g !== grp){ if(grp !== null) h += '</optgroup>'; h += `<optgroup label="${esc(g)}">`; grp = g }
+    h += `<option value="${esc(v)}">${esc(l)}</option>`;
+  }
+  if(grp !== null) h += '</optgroup>';
+  if(el.dataset.h !== h){ el.innerHTML = h; el.dataset.h = h }
+  el.value = cur;
+}
+// The Advanced pane, from the brain's own list (ADVANCED): the same list checks the values.
+function advanced(){
+  const el = $('advanced');
+  build(el, O.advanced.map(a => `<div class="row" data-s="${esc(a.key.replace(/_/g,' '))}"><div><b>${esc(a.label)}</b><span class="s">${esc(a.help||'')}</span></div>`
+    + (a.choices ? `<div class="seg" id="a-${a.key}"></div>`
+       : `<div class="range"><input type="range" id="a-${a.key}" min="${a.range[0]}" max="${a.range[1]}" step="${a.range[2]}"><span id="v-${a.key}"></span></div>`)
+    + '</div>').join(''), () => O.advanced.filter(a => a.range).forEach(a => {
+      const r = $('a-'+a.key);
+      r.oninput = () => $('v-'+a.key).textContent = r.value;
+      r.onchange = () => set(a.key, Number(r.value));
+    }));
+  for(const a of O.advanced){
+    const cur = S.config[a.key];
+    if(a.choices) seg($('a-'+a.key), a.choices, cur, a.key);
+    else if(document.activeElement !== $('a-'+a.key)){ $('a-'+a.key).value = cur; $('v-'+a.key).textContent = cur }
+  }
+}
+const TRY = [['Tell me something I don\u2019t know', 'or ask it anything'], ['Set a timer for 10 minutes', 'and it tells you when it\u2019s time'], ['Remember that I like short answers', 'it keeps it, on this PC'],
+  ['Plot sine of x', 'it draws the graph in the chat'], ['Look up how tall the Eiffel Tower is', 'on Wikipedia, with a link'], ['What\u2019s on my screen?', 'it looks only when you ask'], ['Open the calculator', 'only apps you allow, under Laptop']];
+$('help-say').innerHTML = TRY.map(([a,b]) => `<div class="row"><div><b>${esc(a)}</b><span class="s">${esc(b)}</span></div></div>`).join('');
+// ── Set up: what this PC is, the model that suits it, one button. ──
+let suPick = null, suSay = true;
+const gb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB';
+const SU = {e2b: ['Gemma 4 E2B', 'quick, and good for everyday questions'], e4b: ['Gemma 4 E4B', 'smarter, slower, wants about 8 GB on the card']};
+function suVoice(){ if(S && !S.setup.busy && !S.setup.voice){ suSay = !suSay; setup() } }
+function suParts(){ const u = S.setup; return [...(!u.chat || suPick ? ['chat'] : []), ...(suSay && !u.voice ? ['voice'] : [])] }
+function suGo(){
+  if(!S) return;
+  if(S.setup.busy) post('/api/setup', {stop: true});
+  else if(!suParts().length) show('chat');
+  else post('/api/setup', {parts: suParts(), model: suPick || S.setup.advice[0]});
+}
+function setup(){
+  const u = S.setup, cur = u.busy ? u.model : suPick || (u.chat ? null : u.advice[0]), parts = suParts();
+  $('su-intro').textContent = u.chat ? `Buddy can chat already, with ${u.chat}. You can add to it here.` : 'One button, and Buddy can think and talk. After the download it works without the internet.';
+  $('su-card').textContent = u.hw.card || 'No graphics card found';
+  $('su-hw').textContent = (u.hw.vram >= 1 ? u.hw.vram + ' GB on the card, ' : '') + u.hw.ram + ' GB of RAM. Suggested: ' + SU[u.advice[0]][0] + ', ' + u.advice[1];
+  const el = $('su-tiles');
+  build(el, Object.entries(SU).map(([k,[n,d]]) => `<button class="tile"><b>${n}</b><span class="s">${d}</span><span class="c"></span></button>`).join(''),
+    () => el.querySelectorAll('button').forEach((b,i) => b.onclick = () => { if(S.setup.busy) return; const k = Object.keys(SU)[i]; suPick = suPick === k && S.setup.chat ? null : k; setup() }));
+  el.querySelectorAll('button').forEach((b,i) => { const k = Object.keys(SU)[i], n = u.chat_bytes[k];
+    b.classList.toggle('on', k === cur); b.querySelector('.c').textContent = (k === u.advice[0] ? 'Suggested for this PC \u00b7 ' : '') + (n ? gb(n) + ' to download' : 'already here') });
+  tog('suvoice', u.voice || suSay);
+  $('su-voicehelp').textContent = u.voice ? 'ready' : 'a natural voice, on the processor (' + gb(u.voice_bytes) + '). Without it, a Windows voice speaks';
+  const sum = (parts.includes('chat') ? u.chat_bytes[cur] || 0 : 0) + (parts.includes('voice') ? u.voice_bytes : 0);
+  $('su-what').textContent = u.busy ? (u.doing || 'working').replace(/^./, c => c.toUpperCase()) + '\u2026' : u.error ? 'That didn\u2019t work' : parts.length ? (u.chat ? 'Add it' : 'Set me up') : 'All set';
+  $('su-sub').textContent = u.busy ? `${gb(u.done)} of ${gb(u.total)}` + (u.left_s ? u.left_s < 90 ? ', about a minute left' : `, about ${Math.round(u.left_s / 60)} minutes left` : '') + '. You can close this window; it carries on.'
+    : u.error || (parts.length ? sum ? gb(sum) + ' to download' : 'it\u2019s all on this PC already: nothing to download' : 'say hello in the chat');
+  $('su-btn').textContent = u.busy ? 'Stop' : !parts.length ? 'Chat' : u.error || u.done && u.done < u.total ? 'Carry on' : sum ? 'Download' : 'Use it';
+  $('su-bar').style.display = u.busy ? 'block' : 'none';
+  $('su-bar').firstElementChild.style.width = (u.total ? Math.min(100, 100 * u.done / u.total) : 0) + '%';
+  links.find(a => a.dataset.p === 'setup').querySelector('em').textContent = words().length ? '' : u.busy ? Math.round(100 * u.done / (u.total || 1)) + '%' : u.chat ? '' : '!';
+}
+function liveBtn(){
+  if(!S) return;
+  if(S.live.on) act('live_stop', 'stopping live talk');
+  else act('live_start', 'starting live talk: its window opens when it\u2019s ready');
+}
+function tog(id, on){ $('t-'+id).classList.toggle('on', !!on) }
+const STYLE_HELP = {careful: 'writes down what you said again, carefully (~2.5 s), and checks every question for timers and the like',
+                    quick: 'answers from what it heard while you talked; checks for timers only when it sounds like a request'};
+const LENGTH_HELP = {line: 'one sentence, always', short: 'a few sentences, always',
+                     auto: 'a few sentences, the whole thing when you ask ("explain", "tell me more")',
+                     long: 'as long as each question needs'};
+function loadBtn(){
+  if(!S) return;
+  if(S.note === 'not set up yet'){ show('setup'); return }
+  if(S.loaded) act('unload', 'unloading the model, voice and ears');
+  else act('load', 'loading: ~10-30 s');
+}
+function render(){
+  if(S && S.quitting){
+    // The brain is quitting: this window goes with it. A browser that won't let a
+    // page close its window (a normal tab) gets told instead.
+    window.close();
+    document.body.innerHTML = '<main><p class="s" style="margin-top:40vh;text-align:center">The brain has quit. You can close this window.</p></main>';
+    clearInterval(pollTimer); return;
+  }
+  if(!S || !O) return;
+  const c = S.config;
+  $('dot').className = 'dot ' + S.color;
+  $('status').textContent = S.status;
+  for(const k of ['on', 'speak']) tog(k, S[k]);
+  for(const k of ['pet','feel_voice','stories','game_mode','memory','laptop','screen','drawing','draw_rewrite','draw_open','draw_free','autocomplete','discord','discord_first','discord_draw','hat','snow']) tog(k, c[k]);
+  const dc = S.discord || {};
+  $('h-discord').textContent = {connected: `connected as ${dc.name}` + (dc.servers ? '' : ': now add it to a server'), connecting: 'connecting\u2026', 'no token': 'needs its token first: steps 1 and 2',
+    'wrong token': 'Discord refused that token: copy it again (step 2)', "can't reach Discord": 'can\u2019t reach Discord, trying again\u2026', 'not installed': 'its library is missing: run  pip install -r requirements.txt'}[dc.status] || 'off';
+  $('dcinvite').disabled = !dc.invite; $('dcfirst').disabled = dc.status !== 'connected';
+  const gs = dc.guilds || [], open = S.discord_servers || [], gk = JSON.stringify([gs, open]);
+  if($('dcservers').dataset.k !== gk){ $('dcservers').dataset.k = gk;
+    $('dcservers').innerHTML = gs.map(([id, n]) => `<button class="chip${open.includes(id) ? ' on' : ''}" data-id="${esc(id)}" aria-pressed="${open.includes(id)}">${esc(n)}</button>`).join('') || '<span class="s">no servers yet</span>' }
+  tiles('presets', O.presets, S.preset, 'preset');
+  $('presets').querySelectorAll('.tile').forEach((b,i) => b.classList.toggle('no', /^needs /.test(O.presets[i][3] || '')));
+  $('mix').style.display = S.preset ? 'none' : 'block';
+  if(S.tools){ const T = S.tools, st = [['off', 'Off'], ['ask', 'Ask first'], ['on', 'Allowed']];
+    for(const k of ['tool_web', 'tool_calc', 'tool_files']) seg(k, st, T[k], k);
+    $('h-web').textContent = `"look up how tall the Eiffel Tower is", "search the web for\u2026". Sends only the search words, to ${T.searxng || 'Wikipedia'}`
+      + (T.searxng ? ', then opens the first pages it finds' : '') + '. The chat shows them and links what it read';
+    $('h-folders').textContent = T.note || (T.folders.length ? 'and in the folders inside them. Hidden files and ones that look like passwords or keys are left out' : 'none yet, so it can\u2019t read any');
+    const el = $('folders'); build(el, T.folders.map(f => `<span class="chip" title="${esc(f)}">${esc(f.split(/[\\/]/).pop() || f)}<button title="Take it off the list" aria-label="Take ${esc(f)} off the list">\u00d7</button></span>`).join('') + '<button class="add">Add a folder\u2026</button>',
+      () => { el.querySelectorAll('.chip button').forEach((b, i) => b.onclick = () => set('folders', S.tools.folders.filter((_, j) => j !== i))); el.querySelector('.add').onclick = () => act('pick_folder', 'pick a folder in the window that opens') });
+    if(document.activeElement !== $('searxng')) $('searxng').value = T.searxng }
+  for(const k of ['server', 'genius_model', 'llama_dir', 'models_dir']) if(document.activeElement !== $(k)) $(k).value = S[k] || '';
+  $('server').placeholder = S.can_start ? 'Bionic / LM Studio' : 'LM Studio';
+  $('serverhelp').textContent = S.server ? 'any OpenAI-compatible server; empty: LM Studio\u2019s'
+    : 'LM Studio\u2019s own. Or another: Ollama is http://127.0.0.1:11434; llama.cpp and vLLM work too';
+  tiles('modes', O.modes.filter(m => !(O.personas || {})[m[0]]), c.mode, 'mode');
+  mine();
+  fill('model', O.models.map(([k,n,,g]) => [k,n,g]), c.model);
+  const m = O.models.find(([k]) => k === c.model);
+  $('modelhelp').textContent = m ? m[2] : 'the language model that answers';
+  // The Genius model listens its own way (careful, no guessing ahead): nothing to pick.
+  const genius = /qwen4/.test(c.model);
+  seg('style', O.styles, genius ? null : c.style, 'style');
+  $('style').querySelectorAll('button').forEach(b => b.disabled = genius);
+  $('stylehelp').textContent = genius ? 'the Genius model always listens carefully and thinks instead of guessing ahead' : (STYLE_HELP[c.style] || '');
+  seg('length', O.lengths, c.answer_length, 'answer_length');
+  if(O.escalates){
+    seg('escalate', O.escalates.map(([k,n]) => [k,n]), genius ? null : c.escalate, 'escalate');
+    $('escalate').querySelectorAll('button').forEach(b => b.disabled = genius);
+    $('h-escalate').textContent = genius ? 'it is the Genius already'
+      : ((O.escalates.find(x => x[0] === c.escalate) || [])[2] || '') + ': it loads in place of this model (~20-40 s), then follow-ups stay with it';
+  }
+  if(O.draw_sizes){
+    seg('draw_size', O.draw_sizes, c.draw_size, 'draw_size');
+    seg('draw_quality', O.draw_qualities, c.draw_quality, 'draw_quality');
+    $('h-draw_size').textContent = ((O.draw_sizes.find(x => x[0] === c.draw_size) || [])[2] || '') + ' (live talk: at most 768)';
+    $('h-draw_quality').textContent = (O.draw_qualities.find(x => x[0] === c.draw_quality) || [])[2] || '';
+  }
+  $('lengthhelp').textContent = LENGTH_HELP[c.answer_length] || '';
+  apps();
+  const ld = $('load'), lbt = $('loadbtn'), vname = (O.voices.find(([k]) => k === c.voice) || [0, c.voice])[1];
+  ld.classList.toggle('is', S.loaded);
+  const mname = (O.modes.find(([k]) => k === c.mode) || [0, c.mode])[1];
+  $('loadwhat').textContent = S.model_now + ' · ' + mname + (S.speak ? ' · ' + vname : ' · silent');
+  $('loadsub').textContent = S.loading ? 'loading…' : S.loaded ? 'loaded and ready' + (S.note ? ' · ' + S.note : '')
+    : 'not loaded: it loads when you press Load or ask it something' + (S.note ? ' · ' + S.note : '');
+  lbt.textContent = S.loading ? 'Loading…' : S.loaded ? 'Unload' : S.note === 'not set up yet' ? 'Set up' : 'Load';
+  lbt.classList.toggle('un', S.loaded); lbt.disabled = !!S.loading || !S.on;
+  fill('voice', O.voices, c.voice);
+  $('feelhelp').textContent = /^caramel/.test(c.voice) ? 'happy, excited, serious tones' : 'Caramel voices only; the eyes show feelings either way';
+  const outs = O.outputs.map(n => [n, n]); outs.push(['', "Windows' default output"]);
+  fill('speaker', outs, O.outputs.find(n => c.speaker && n.toLowerCase().includes(c.speaker.toLowerCase())) || '');
+  const ins = [['', "The buddy's own mic"]].concat(O.inputs.map(n => [n, n]));
+  fill('mic', ins, O.inputs.find(n => c.mic && n.toLowerCase().includes(c.mic.toLowerCase())) || '');
+  $('voicest').textContent = S.voice_lost || '';
+  const L = S.live, lb = $('live');
+  lb.textContent = L.on ? 'Stop live talk' : 'Start (opens a window)';
+  lb.classList.toggle('stop', L.on);
+  $('livest').textContent = L.error ? L.error : L.ready ? 'Running. Its window: ' + L.url
+    : L.on ? 'Starting: freeing the card, loading the model, Whisper and the voice (~30 s)\u2026' : '';
+  fill('live_mic', [['', "Windows' default mic"]].concat(O.inputs.map(n => [n, n])), O.live_mic || '');
+  for(const k of ['live_who', 'live_model', 'live_voice']){
+    const picks = (O.live_picks || {})[k] || [], cur = k === 'live_model' && !picks.some(p => p[0] === c[k]) ? O.live_model || '' : c[k];
+    let help = (picks.find(p => p[0] === cur) || [])[2] || '';
+    // A choice something else makes for it shows as the only one, greyed: listing E4B
+    // beside "the uncensored E2B, for Unhinged" made no sense (2026-12-21).
+    let forced = null;
+    if(k === 'live_model' && (c.live_who === 'unhinged' || (c.live_who === 'auto' && c.mode === 'unhinged')))
+      forced = ['e2b-u', 'Uncensored E2B', "Unhinged brings its own model"];
+    else if(k === 'live_model' && c.live_voice === 'caramel' && cur === 'e4b' && picks.some(p => p[0] === 'e2b'))
+      forced = ['e2b', 'Gemma E2B', 'Caramel only has room beside E2B'];
+    if(forced){ fill(k, [[forced[0], forced[1]]], forced[0]); help = forced[2] }
+    else fill(k, (k === 'live_model' && !cur ? [['', picks.length ? 'Pick one' : 'None yet']] : []).concat(picks.map(([v,n]) => [v,n])), cur);
+    if(k === 'live_model' && !cur && !forced) help = 'get Gemma 4 E2B under Set up, or in LM Studio' + (picks.length ? ', or pick one of yours' : '');
+    $(k).disabled = !!forced;
+    $('h-'+k).textContent = help;
+  }
+  $('game').textContent = S.game ? `playing ${S.game}: the graphics card is the game's`
+    : 'spots games, frees the graphics card, lets the buddy nap';
+  advanced(); tog('own_engine', c.own_engine); setup();
+  if(c.welcomed) document.body.classList.remove('new');
+  if(!c.welcomed && !render.met){ render.met = true; Meet.whole() }
+  try{ $('chatf').contentWindow.brainIs(S.setup) }catch(e){}          // the chat says so while there's no model yet
+  $('xmas').style.display = S.xmas ? '' : 'none'; Snow(!!(S.xmas && S.config.snow));
+  $('bionic').style.display = S.can_start && / is closed$/.test(S.note) ? '' : 'none';
+  if(document.activeElement !== $('buddy')) $('buddy').value = S.buddy_url || '';
+  $('buddyhelp').textContent = !S.buddy_url ? 'optional: without one, the laptop is the buddy (the chat, timers, the voice)'
+    : S.buddy_ok ? 'connected' : 'not found: the laptop is the buddy until it answers (it looks every 20 s)';
+  $('nav-buddy').classList.toggle('hide', !S.buddy_url);
+  if($('p-buddy').classList.contains('cur')) buddyFrame();
+  if($('p-drawing').classList.contains('cur')) images();
+  const w = $('warn');
+  w.style.display = lost ? 'block' : 'none';
+  w.textContent = 'The brain isn\u2019t answering: is the tray icon still there?';
+}
+async function poll(){
+  try{
+    if(!O || S && S.fresh !== (poll.fresh || 0)){ if(S){ poll.fresh = S.fresh; suPick = null } O = await (await fetch('/api/options')).json() }
+    S = await (await fetch('/api/state')).json();
+    lost = false;
+    if(S.goto) show(S.goto);           // the tray asked for a section
+  }catch(e){ lost = true }
+  render();
+}
+// An app, not a web page: no browser menu on right click, except in text boxes.
+document.addEventListener('contextmenu', e => { if(!e.target.closest('input, textarea')) e.preventDefault() });
+// The apps it may open: chips, and a box suggesting what's installed. Rebuilt only when
+// the list changes, so typing in the box survives the polls.
+function apps(){
+  const list = O.open_apps || [], key = JSON.stringify([list, O.type_apps, O.use_apps]) + (O.installed_apps || []).length;
+  const el = $('appslist');
+  if(el.dataset.k === key) return;
+  el.dataset.k = key;
+  el.innerHTML = list.map((n, i) => `<span class="chip">${esc(n)}` + ((O.type_never || []).includes(n) ? '' : `<button class="ty${(O.type_apps || []).includes(n) ? ' on' : ''}" title="${(O.type_apps || []).includes(n) ? 'it may type in' : 'let it type in'} ${esc(n)}" onclick="typeSet(${i})"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>`)
+      + (!O.use_apps || (O.use_never || []).includes(n) ? '' : `<button class="ty${O.use_apps.includes(n) ? ' on' : ''}" title="${O.use_apps.includes(n) ? 'it may press buttons in' : 'let it press buttons in'} ${esc(n)}" onclick="useSet(${i})"><svg viewBox="0 0 24 24"><path d="M9 12V5a1.8 1.8 0 0 1 3.6 0v6l5 1.2a2.4 2.4 0 0 1 1.8 2.8l-.9 5H10l-4.5-6a1.7 1.7 0 0 1 2.6-2z"/></svg></button>`) + `<button title="don't let it open ${esc(n)}" onclick="appsSet(${i})">×</button></span>`).join('')
+    + `<input type="text" id="appadd" list="appsdl" placeholder="add an app…" spellcheck="false">`
+    + `<datalist id="appsdl">${(O.installed_apps || []).filter(n => !list.includes(n)).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+  const box = $('appadd');
+  const add = () => { const v = box.value.trim(); if(v && !list.includes(v)) appsSet(-1, v) };
+  box.addEventListener('change', add);
+  box.addEventListener('keydown', e => { if(e.key === 'Enter') add() });
+}
+$('dcservers').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if(!b) return; const list = S.discord_servers || [];
+  set('discord_servers', list.includes(b.dataset.id) ? list.filter(x => x !== b.dataset.id) : [...list, b.dataset.id]) });
+async function useSet(i){
+  const n = O.open_apps[i], list = O.use_apps || [];
+  O.use_apps = list.includes(n) ? list.filter(x => x !== n) : [...list, n];
+  await set('use_apps', O.use_apps); apps();
+}
+async function typeSet(i){
+  const n = O.open_apps[i], list = O.type_apps || [];
+  O.type_apps = list.includes(n) ? list.filter(x => x !== n) : [...list, n];
+  await set('type_apps', O.type_apps); apps();
+}
+async function appsSet(drop, add){
+  const list = (O.open_apps || []).filter((_, i) => i !== drop);
+  if(add) list.push(add);
+  O.open_apps = list;
+  await set('open_apps', list);
+  apps();
+}
+// ── Images: ask for one here, and what it has made so far. ──
+let I = null;
+const pic = (n, w) => '/api/image?name=' + encodeURIComponent(n) + (w ? '&w=' + w : '');
+async function images(){ try{ I = await (await fetch('/api/images')).json(); gallery() }catch(e){} }
+function gallery(){
+  $('imgb').disabled = !!I.making || !I.ready;
+  $('imgb').textContent = I.making ? 'Making\u2026' : 'Make it';
+  $('imgp').placeholder = I.ready ? 'A lighthouse in a storm, oil painting\u2026' : 'Image generation is off, or its model isn\u2019t downloaded';
+  let h = I.making ? `<figure class="mk"><span>${esc(I.making.what)}<br><b>${Math.max(0, Math.round(Date.now()/1000 - I.making.since))} s</b></span></figure>` : '';
+  const g = $('gal'), rest = I.images.map((m,i) => `<figure data-i="${i}"><img loading="lazy" src="${esc(pic(m.name, 340))}" alt="${esc(m.what)}"><figcaption>${esc(m.what)}</figcaption></figure>`).join('');
+  if(!g.children.length || g.dataset.r !== rest + !!h){ g.innerHTML = h + rest || '<div class="empty">Nothing yet. Say what you\u2019d like to see.</div>'; g.dataset.r = rest + !!h }
+  else if(h) g.firstElementChild.outerHTML = h;
+  if(I.error && I.error !== gallery.e) toast('no picture: ' + I.error); gallery.e = I.error;
+}
+$('gal').onclick = e => { const f = e.target.closest('figure[data-i]'); if(!f) return; const m = I.images[+f.dataset.i];
+  $('bigimg').src = pic(m.name); $('bigp').textContent = m.what; $('big').classList.add('on') };
+$('big').onclick = e => { if(e.target === $('big')) $('big').classList.remove('on') };
+document.addEventListener('keydown', e => { if(e.key === 'Escape') $('big').classList.remove('on') });
+function again(){ $('big').classList.remove('on'); $('imgp').value = $('bigp').textContent; $('imgp').focus() }
+async function send(path, body){
+  const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-Token':TOKEN}, body:JSON.stringify(body)}), j = await r.json();
+  if(!r.ok){ toast(j.error || 'that didn\u2019t work'); return null } return j }
+async function makeImage(){ const v = $('imgp').value.trim(); if(!v) return; const j = await send('/api/image', {prompt: v}); if(j){ $('imgp').value = ''; I = j; gallery() } }
+
+// ── Your own personalities: described in a few words, written up by the model, changed here. ──
+let P = null;                 // the one in the editor: {key ('' = new), feels, colour}
+function mine(){
+  const el = $('mine'), list = O.modes.filter(m => (O.personas || {})[m[0]]);
+  build(el, list.map(([v,n,d,c]) => `<button class="tile mine" data-s="${esc(v)}"><b>${esc(n)}</b><span class="s">${esc(d)}</span><span class="c">${esc(c)}</span>`
+      + `<span class="pen" title="Change ${esc(n)}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span></button>`).join('')
+      + `<button class="tile add" data-s="make create new own personality character"><b>+ Make your own</b><span class="s">describe someone, the model writes them up</span></button>`,
+    () => el.querySelectorAll('button').forEach((b,i) => b.onclick = e => i === list.length ? personaOpen('') : e.target.closest('.pen') ? personaOpen(list[i][0]) : set('mode', list[i][0])));
+  el.querySelectorAll('.mine').forEach((b,i) => b.classList.toggle('on', list[i] && list[i][0] === S.config.mode));
+}
+function personaOpen(key){
+  const p = (O.personas || {})[key] || {name:'', about:'', tagline:'', who:'', eyes:'normal', colour:'lilac', caramel:'caramel-2-female', kokoro:'af_heart', feels:[]}, parts = O.persona_parts;
+  P = {key, feels: p.feels, colour: p.colour};
+  $('pname').value = p.name; $('pabout').value = p.about; $('ptag').value = p.tagline; $('pwho').value = p.who;
+  fill('pcar', Object.entries(parts.caramel), p.caramel); fill('pkok', Object.entries(parts.kokoro), p.kokoro);
+  fill('peyes', parts.eyes.map(e => [e, e === 'normal' ? 'open' : e === 'happy' ? 'smiling' : e === 'focus' ? 'determined' : e]), p.eyes);
+  $('pcol').innerHTML = Object.entries(parts.colours).map(([n,c]) => `<button data-c="${n}" title="${n}" style="background:rgb(${c.map(v => Math.round(255*(.25+.75*v))).join()})"></button>`).join('');
+  $('pcol').querySelectorAll('button').forEach(b => b.onclick = () => { P.colour = b.dataset.c; personaColour() }); personaColour();
+  $('pmore').style.display = p.who ? '' : 'none'; $('pdel').style.display = key ? '' : 'none'; $('pdel').textContent = 'Delete';
+  $('pwrite').textContent = p.who ? 'Write it again' : 'Write it up';
+  $('ped').classList.add('on'); $('ped').scrollIntoView({block:'nearest', behavior:'smooth'}); $('pname').focus();
+}
+function personaColour(){ $('pcol').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === P.colour)) }
+function personaClose(){ $('ped').classList.remove('on'); P = null }
+async function personaWrite(){
+  const b = $('pwrite'), was = P; b.disabled = true; b.classList.add('busy'); b.textContent = 'Writing…'; $('pnote').textContent = S.loaded ? 'a few seconds' : 'loading the model first: 10-30 s';
+  const j = await send('/api/persona', {action:'write', name:$('pname').value, about:$('pabout').value}).catch(() => { toast('the brain isn’t answering'); return null });
+  b.disabled = false; b.classList.remove('busy'); b.textContent = j ? 'Write it again' : 'Write it up'; $('pnote').textContent = j ? 'change anything you like, then save' : 'you can also save it in your own words';
+  if(!j || P !== was) return;
+  $('ptag').value = j.tagline; $('pwho').value = j.who; $('peyes').value = j.eyes; P.feels = j.feels; P.colour = j.colour; personaColour();
+  if(!P.key) { $('pcar').value = j.female ? 'caramel-2-female' : 'caramel-2-male'; $('pkok').value = j.female ? 'af_heart' : 'am_eric' }
+  $('pmore').style.display = ''; $('pmore').scrollIntoView({block:'nearest', behavior:'smooth'});
+}
+async function personaSend(b, said){ const j = await send('/api/persona', b); if(!j) return; O = j; personaClose(); await poll(); toast(said) }
+function personaSave(){ if(!P) return; const name = $('pname').value.trim();
+  personaSend({action:'save', key:P.key, name, about:$('pabout').value, tagline:$('ptag').value, who:$('pwho').value, feels:P.feels, eyes:$('peyes').value, colour:P.colour, caramel:$('pcar').value, kokoro:$('pkok').value}, 'now it’s ' + name) }
+function personaDelete(){ const b = $('pdel'); if(b.textContent !== 'Really delete?'){ b.textContent = 'Really delete?'; return } personaSend({action:'delete', key:P.key}, 'deleted') }
+
+// ── Memory: the facts, each with its ×, and the last days of the diary. ──
+let M = null;
+async function memories(){ try{ M = await (await fetch('/api/memory')).json(); memoryShow() }catch(e){} }
+function memoryShow(){
+  $('facts').innerHTML = M.facts.map((f,i) => `<div class="fact"><span>${esc(f.text)}</span><span class="s">${esc(f.at)}</span><button title="Forget this (it moves to Forgotten.md)" onclick="factDrop(${i})">×</button></div>`).join('')
+    || '<div class="empty">Nothing yet. Say \u201cremember that\u2026\u201d, or add it below.</div>';
+  $('diary').innerHTML = M.days.map(d => `<details><summary><b>${esc(new Date(d.day + 'T12:00').toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long'}))}</b><span class="s">${d.n} ${d.n === 1 ? 'exchange' : 'exchanges'}</span></summary>`
+    + (d.summary.length ? d.summary : d.last).map(l => `<p>${esc(l)}</p>`).join('') + '</details>').join('') || '<div class="empty">Empty so far. Every chat adds a line.</div>';
+}
+async function factDrop(i){ const j = await send('/api/memory', {drop: M.facts[i].text}); if(j){ M = j; memoryShow(); toast('forgotten') } }
+async function factAdd(){ const v = $('factadd').value.trim(); if(!v) return; const j = await send('/api/memory', {add: v}); if(j){ $('factadd').value = ''; M = j; memoryShow() } }
+$('factadd').addEventListener('keydown', e => { if(e.key === 'Enter') factAdd() });
+// Devices can come and go (headphones): the lists are read again now and then.
+setInterval(async () => { try{ O = await (await fetch('/api/options')).json(); render() }catch(e){} }, 30000);
+poll(); const pollTimer = setInterval(poll, 1500);
+</script>
+</body>
+</html>

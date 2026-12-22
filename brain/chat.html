@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buddy</title>
+<link rel="icon" href="/icon.png">
+<style>
+/* The conversation (appchat.py), in the app window's Chat section. Liquid glass like the
+   rest of the app and live talk. */
+:root{color-scheme:dark;--bg:#090a0e;--fg:#ebe8e4;--mut:#8b909a;--acc:#b48cff;--acc2:#8ecbff;--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+html.inapp,body.inapp{background:transparent}
+#bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+#bg i{position:absolute;width:70vmax;height:70vmax;border-radius:50%;filter:blur(60px);opacity:.5;mix-blend-mode:screen}
+#bg i:nth-child(1){background:radial-gradient(circle,#5b3fd0 0,transparent 62%);top:-34vmax;right:-24vmax}
+#bg i:nth-child(2){background:radial-gradient(circle,#1f6fb8 0,transparent 62%);bottom:-38vmax;left:-24vmax}
+.inapp #bg{display:none}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.025));backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);
+ box-shadow:inset 0 1px 1px rgba(255,255,255,.3),inset 0 0 0 .6px rgba(255,255,255,.12),0 10px 30px rgba(0,0,0,.25)}
+#log{flex:1;overflow:auto;padding:22px 0 12px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
+/* One readable column, however wide the window. */
+#col{max-width:760px;margin:0 auto;padding:0 22px;display:flex;flex-direction:column;gap:10px;min-height:100%}
+#hist,#now{display:contents}
+.m{border-radius:20px;padding:10px 15px;max-width:82%;width:fit-content;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;border-bottom-left-radius:7px;user-select:text}
+.m.new{animation:pop .35s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}}
+.m.you{align-self:flex-end;background:linear-gradient(180deg,rgba(180,140,255,.32),rgba(142,203,255,.14));border-radius:20px;border-bottom-right-radius:7px}
+.m.pic{padding:6px}
+.m.plot{padding:10px 12px 11px;width:min(560px,82%);position:relative}
+.m.plot svg{display:block;width:100%;height:auto;overflow:visible}.m.plot .ax line{stroke:rgba(255,255,255,.25);stroke-width:.6}
+.m.plot .ax text{fill:var(--mut);font-size:7.5px;font-family:inherit}.m.plot path{fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 3px currentColor)}
+.m.plot.new path{stroke-dasharray:1;animation:trace 1.5s ease-out both}@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.m.plot .leg{display:flex;flex-wrap:wrap;gap:3px 18px;padding:5px 4px 0;font-size:14px;white-space:nowrap}.m.plot .leg i{display:inline-block;width:14px;height:3px;border-radius:9px;margin-right:8px;vertical-align:middle}
+.m.plot .at{position:absolute;pointer-events:none;font-size:12px;background:rgba(12,12,20,.88);border-radius:10px;padding:4px 9px;white-space:nowrap;display:none;font-variant-numeric:tabular-nums}
+.m .katex{font-size:1.06em}.m .katex-display{margin:.35em 0;overflow-x:auto;overflow-y:hidden}
+.m .copy{display:block;margin:9px 0 1px;font-size:12.5px;height:28px;padding:0 13px}
+.m img{display:block;max-width:100%;max-height:380px;border-radius:15px;cursor:zoom-in}
+.m .cap{padding:6px 9px 3px;color:var(--mut);font-size:13px}
+.m .file{display:inline-flex;gap:7px;align-items:center;font-size:13px;background:rgba(0,0,0,.25);border-radius:99px;padding:3px 11px;margin-bottom:5px}
+.making{width:260px;aspect-ratio:1;border-radius:15px;display:grid;place-items:center;text-align:center;padding:20px;color:rgba(255,255,255,.75);font-size:13.5px;
+ background:linear-gradient(110deg,rgba(91,63,208,.35) 20%,rgba(142,203,255,.4) 45%,rgba(160,58,120,.35) 70%);background-size:240% 100%;animation:shim 2.4s linear infinite}
+@keyframes shim{from{background-position:120% 0}to{background-position:-120% 0}}
+.day{align-self:center;color:var(--mut);font-size:12px;padding:6px 0 0}
+.via{align-self:flex-end;color:var(--mut);font-size:11.5px;margin-top:-6px}
+.th{color:var(--mut);display:flex;gap:9px;align-items:center}
+.th i{width:6px;height:6px;border-radius:50%;background:var(--acc2);animation:th 1.1s ease-in-out infinite}
+.th i:nth-child(2){animation-delay:.15s}.th i:nth-child(3){animation-delay:.3s}
+@keyframes th{0%,100%{opacity:.25;transform:none}40%{opacity:1;transform:translateY(-3px)}}
+.hint{color:var(--mut);text-align:center;margin:auto;font-size:14.5px;max-width:460px}
+.hint b{display:block;color:var(--fg);font-size:21px;font-weight:600;margin-bottom:4px;letter-spacing:-.01em}
+.try{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px}
+.try button{font-size:13.5px;padding:7px 15px}
+button{font:inherit;color:var(--fg);background:rgba(255,255,255,.07);border:0;border-radius:99px;cursor:pointer;box-shadow:inset 0 0 0 .6px rgba(255,255,255,.14);transition:background .2s}
+button:hover{background:rgba(255,255,255,.13)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+
+/* ── The chats: a strip on top, the list slides in from the left ── */
+#top{display:flex;align-items:center;gap:6px;padding:8px 16px 2px;flex:none}
+#top b{flex:1;min-width:0;text-align:center;font-weight:550;font-size:13.5px;color:#c3c1cc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#top button{height:32px;padding:0 13px;display:flex;align-items:center;gap:7px;font-size:13px}
+#who{position:relative;display:none}#who.on{display:block}
+#wm{display:none;position:absolute;right:0;top:calc(100% + 6px);width:270px;max-height:min(440px,70vh);overflow:auto;padding:6px;border-radius:20px;z-index:20;background:rgba(22,21,31,.96)}#wm.on{display:block}
+#top #wm button{display:block;width:100%;height:auto;padding:8px 12px;text-align:left;background:none;border:0;box-shadow:none;border-radius:13px;font-size:13.5px}
+#wm button i{display:block;font-style:normal;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top #wm button:hover,#top #wm button:focus-visible{background:rgba(255,255,255,.09)}#top #wm button.on{background:rgba(180,140,255,.22)}
+.use{min-width:250px}.use>b{display:flex;justify-content:space-between;align-items:center;gap:16px;font-weight:600;font-size:14px;margin-bottom:4px}
+.use button{height:auto;padding:5px 12px;font-size:12.5px}.use kbd{font:inherit;opacity:.55}
+.st{font-size:13.5px;color:var(--mut);padding:2px 0 2px 20px;position:relative}.st::before{content:'\2713';position:absolute;left:2px;color:var(--acc2)}
+.tool .what{font-size:15px;overflow-wrap:anywhere}.tool .list{font-size:13.5px;color:var(--mut);white-space:pre-wrap;margin-top:6px;max-height:220px;overflow:auto}
+.tool a{display:flex;justify-content:space-between;gap:14px;color:var(--acc2);text-decoration:none;font-size:13.5px;padding:5px 0 0}.tool a:hover{text-decoration:underline}.tool a i{font-style:normal;color:var(--mut);white-space:nowrap}
+.st.no::before{content:'\00d7';color:#ff9aa8}.st.now::before{content:'\2022'}.st.now{color:var(--fg)}
+.ask{margin-top:8px;padding-top:9px;border-top:1px solid rgba(255,255,255,.1);display:grid;gap:9px;font-size:14.5px}.ask span{display:flex;gap:8px}
+#top svg,#side svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#shade{position:fixed;inset:0;z-index:7;background:rgba(5,5,9,.45);opacity:0;pointer-events:none;transition:opacity .22s}
+#side{position:fixed;z-index:8;top:8px;bottom:14px;left:16px;width:min(300px,calc(100vw - 32px));border-radius:22px;padding:10px;display:flex;flex-direction:column;gap:6px;
+ background:linear-gradient(180deg,rgba(44,42,58,.94),rgba(22,21,31,.95));transform:translateX(calc(-100% - 24px));visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility .28s}
+body.side #side{transform:none;visibility:visible}body.side #shade{opacity:1;pointer-events:auto}
+#side .h{display:flex;align-items:center;gap:8px;padding:2px 4px 4px 10px}#side .h b{flex:1;font-weight:600}
+#side input{font:inherit;font-size:13.5px;color:var(--fg);background:rgba(0,0,0,.25);border:0;border-radius:99px;padding:7px 14px;outline:none;width:100%;box-shadow:inset 0 0 0 .6px rgba(255,255,255,.1)}
+#side input:focus{box-shadow:inset 0 0 0 1px var(--acc2)}
+#threads{flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent;display:flex;flex-direction:column;gap:1px}
+#threads em{font-style:normal;font-size:11.5px;color:var(--mut);padding:9px 12px 3px}
+.t{display:flex;align-items:center;gap:4px;border-radius:13px;padding:0 5px 0 12px;min-height:36px;cursor:pointer;font-size:14px}
+.t:hover,.t:focus-within{background:rgba(255,255,255,.07)}.t.on{background:rgba(255,255,255,.12)}
+.t>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t button{width:27px;height:27px;padding:0;display:grid;place-items:center;background:transparent;box-shadow:none;color:var(--mut);opacity:0;flex:none}
+.t:hover button,.t button:focus-visible,.t.sure button{opacity:1}.t button:hover{color:var(--fg);background:rgba(255,255,255,.1)}
+.t.sure .del{width:auto;padding:0 10px;font-size:12px;color:#fff;background:rgba(255,90,110,.45)}
+
+/* ── The bar ── */
+#dock{max-width:760px;width:100%;margin:0 auto;padding:0 16px 14px;position:relative}
+form{border-radius:26px;padding:6px;margin:0}
+.line{display:flex;gap:4px;align-items:flex-end}
+.ic{width:38px;height:38px;flex:none;display:grid;place-items:center;background:transparent;box-shadow:none;color:#c3c1cc}
+.ic svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.type{flex:1;position:relative;min-width:0}
+#t,#ghost{font:inherit;padding:8px 8px;margin:0;width:100%;border:0;line-height:22px;white-space:pre-wrap;overflow-wrap:break-word;letter-spacing:normal}
+#t{display:block;color:var(--fg);background:transparent;outline:none;resize:none;height:38px;max-height:170px;position:relative;scrollbar-width:thin}
+#t::placeholder{color:var(--mut)}
+#ghost{position:absolute;inset:0;color:transparent;pointer-events:none;overflow:hidden}
+#ghost span{color:rgba(235,232,228,.34)}
+#go{height:38px;padding:0 18px;font-weight:600;background:linear-gradient(180deg,#fff,#e6e0f2);color:#14121a;box-shadow:0 2px 12px rgba(0,0,0,.3);flex:none}
+#go.stop{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.13);color:var(--fg);box-shadow:inset 0 0 0 .6px rgba(255,255,255,.28)}#go.stop i{width:10px;height:10px;border-radius:2.5px;background:currentColor}
+#mic.on{color:#14121a;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 0 0 calc(var(--lv,0)*9px) rgba(142,203,255,.28)}
+#att{display:none;align-items:center;gap:10px;padding:5px 6px 8px}
+#att.on{display:flex}
+#att img{height:52px;border-radius:11px}
+#att span{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#att button{width:24px;height:24px;line-height:22px;padding:0;flex:none}
+#menu{position:absolute;left:16px;right:16px;bottom:calc(100% + 2px);border-radius:20px;padding:6px;display:none;max-height:min(330px,50vh);overflow:auto;background:rgba(22,21,31,.93);scrollbar-width:thin}
+#menu.on{display:block}
+#menu div{display:grid;grid-template-columns:auto auto 1fr;gap:9px;align-items:baseline;padding:7px 12px;border-radius:13px;cursor:pointer;font-size:14px}
+#menu div.on,#menu div:hover{background:rgba(255,255,255,.09)}
+#menu i{color:var(--acc2);font-style:normal;font-size:12.5px}
+#menu span{color:var(--mut);font-size:12.5px;text-align:right}
+#err{min-height:0;font-size:13px;color:#ffb454;text-align:center;padding:0 0 6px;display:none}
+body.drop #dock form{box-shadow:inset 0 0 0 2px var(--acc2)}
+.over{position:fixed;inset:0;background:rgba(5,5,9,.82);backdrop-filter:blur(14px);display:none;place-items:center;z-index:9;padding:22px}
+.over.on{display:grid}
+.over img,.over video{max-width:100%;max-height:80vh;border-radius:20px;display:block}
+.over .r{display:flex;gap:9px;justify-content:center;margin-top:13px}
+.over .r button{padding:8px 18px}
+/* While Buddy is being met (meet.js, hold): nothing behind it moves, and no glass is blurred again every frame. */
+.held *,.held *::before,.held *::after{animation-play-state:paused!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<link rel="stylesheet" href="/katex/katex.min.css"><script src="/katex/katex.min.js"></script><script src="/plot.js"></script>
+</head>
+<body>
+<div id="bg"><i></i><i></i></div>
+<div id="top"><button id="tb" title="Your chats"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h16"/></svg>Chats</button><b id="ttl"></b><div id="who"><button id="wb" title="Who it is" aria-haspopup="true"><span></span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button><div id="wm" class="glass" role="menu"></div></div><button id="nb" title="New chat (Ctrl+Shift+O)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New</button></div>
+<div id="shade"></div>
+<div id="side" class="glass" role="dialog" aria-label="Your chats"><div class="h"><b>Chats</b><button class="ic" title="Close" onclick="side(false)">×</button></div><input id="tq" placeholder="Find a chat…" spellcheck="false"><div id="threads"></div></div>
+<div id="log"><div id="col"><div id="hist"></div><div id="now"></div></div></div>
+<div id="dock">
+ <div id="err"></div>
+ <div id="menu" class="glass"></div>
+ <form id="f" class="glass">
+  <div id="att"><img id="attimg" alt=""><span id="attname"></span><button type="button" title="Take it off" onclick="detach()">×</button></div>
+  <div class="line">
+   <button type="button" class="ic" id="clip" title="Attach a picture or a text file"><svg viewBox="0 0 24 24"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L14.5 7"/></svg></button>
+   <button type="button" class="ic" id="cam" title="Take a photo"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></button>
+   <div class="type"><div id="ghost" aria-hidden="true"></div><textarea id="t" rows="1" placeholder="Say something, or / for commands" autocomplete="off" maxlength="4000" autofocus></textarea></div>
+   <button type="button" class="ic" id="mic" title="Dictate (stops when you do)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+   <button id="go">Send</button>
+  </div>
+ </form>
+ <input type="file" id="pick" hidden>
+</div>
+<div class="over" id="big"><div><img id="bigimg" alt=""><div class="r"><button id="bigask">Ask about it</button><button id="bigagain">Make another</button><button onclick="$('big').classList.remove('on')">Close</button></div></div></div>
+<div class="over" id="camo"><div><video id="vid" autoplay playsinline muted></video><div class="r"><button id="shoot">Take the photo</button><button onclick="camOff()">Cancel</button></div></div></div>
+<script>
+const TOKEN = "{{TOKEN}}", $ = i => document.getElementById(i);
+if(window.top !== window){ document.body.classList.add('inapp'); document.documentElement.classList.add('inapp') }
+let C = null, msgs = [], ver = null, sent = null, att = null, timer = null, seenId = null;
+function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])}
+function err(t){ const e = $('err'); e.textContent = t || ''; e.style.display = t ? 'block' : 'none'; clearTimeout(err.t); if(t) err.t = setTimeout(() => err(''), 6000) }
+async function post(path, body){
+  const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-Token':TOKEN}, body:JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(j.error || 'that didn\u2019t go through');
+  return j;
+}
+
+// ── The conversation ──
+const pic = (name, w) => '/api/image?name=' + encodeURIComponent(name) + (w ? '&w=' + w : '');
+// Formulas between $ signs, typeset. "$5 and $10" isn't one: no space inside, no digit after.
+const MATH = /\$\$([\s\S]+?)\$\$|\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g;
+const tex = (s, big) => { s = s.replace(/(?<![\\{a-z])(sin|cos|tan|log|ln|exp)(?=\s*[({\\ ]|\b)/g, '\\$1'); try{ return katex.renderToString(s, {throwOnError:false, displayMode:!!big, output:'html'}) }catch(e){ return esc(s) } };
+function rich(t){ t = String(t); if(!/[$\\]/.test(t) || !window.katex) return esc(t); let h = '', at = 0;
+  for(const m of t.matchAll(MATH)){ h += esc(t.slice(at, m.index)) + tex(m[1] ?? m[2] ?? m[3] ?? m[4], m[1] !== undefined || m[4] !== undefined); at = m.index + m[0].length }
+  return h + esc(t.slice(at)) }
+const plots = new Map();
+function graph(m, cls){
+  if(!plots.has(m.id)) plots.set(m.id, window.plotShape ? plotShape(m.plot) : {error: 'reload the page to see it'});
+  const p = plots.get(m.id); if(p.error) return `<div class="${cls}">a graph: ${esc(m.plot.map(i => 'y = ' + i.expr).join(', '))} (${esc(p.error)})</div>`;
+  const {W, H, L, R, T, B} = PLOTBOX;
+  return `<div class="${cls} plot" data-g="${m.id}"><svg viewBox="0 0 ${W} ${H}"><defs><clipPath id="c${m.id}"><rect x="${L}" y="${T-4}" width="${W-L-R}" height="${H-T-B+8}"/></clipPath></defs>${p.grid}`
+    + `<g clip-path="url(#c${m.id})">${p.curves.map(c => `<path pathLength="1" d="${c.d}" stroke="${c.color}" style="color:${c.color}"/>`).join('')}</g></svg>`
+    + `<div class="leg">${p.curves.map(c => `<span><i style="background:${c.color}"></i>${tex(c.tex)}</span>`).join('')}</div><div class="at"></div></div>`;
+}
+function one(m){
+  const cls = 'm glass' + (m.you ? ' you' : '') + (seenId !== null && m.id > seenId ? ' new' : '');
+  if(m.plot) return graph(m, cls);
+  if(m.use) return `<div class="${cls} use"><b>${esc(m.use)}</b>`
+    + (m.steps || []).slice(-12).map(([t, s]) => `<div class="st ${esc(s)}">${esc(t)}</div>`).join('') + (m.going && !m.asks && !(m.steps || []).length ? '<div class="st now">looking at it\u2026</div>' : '')
+    + (m.asks ? `<div class="ask">Press \u201c${esc(m.asks)}\u201d?<span><button data-do="use_yes">Yes, press it</button><button data-do="use_no">No</button></span></div>` : '') + '</div>';
+  if(m.tool) return `<div class="${cls} use tool"><b>${esc(m.tool)}</b><div class="what">${esc(m.what || '')}</div>`
+    + (m.going && !m.asks ? '<div class="st now">one moment\u2026</div>' : '') + (m.list ? `<div class="list">${esc(m.list)}</div>` : '')
+    + (m.links || []).filter(l => /^https?:\/\//.test(l[1])).map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="Opens your browser: ${esc(u)}">${esc(t)}<i>${esc(new URL(u).hostname.replace(/^www\./, ''))}</i></a>`).join('')
+    + (m.note ? `<div class="st no">${esc(m.note)}</div>` : '') + (m.asks ? `<div class="ask">${esc(m.asks)}<span><button data-do="use_yes">Yes</button><button data-do="use_no">No</button></span></div>` : '') + '</div>';
+  if(m.copy) return `<div class="${cls}">${esc(m.text)}<button class="copy" data-copy="${m.id}">Copy</button></div>`;
+  if(m.making) return `<div class="${cls} pic"><div class="making">making<br>${esc(m.making)}</div></div>`;
+  if(m.stopped && !m.text) return '<div class="via">stopped</div>';
+  if(m.img) return `<div class="${cls} pic"><img src="${esc(pic(m.img, 760))}" data-n="${esc(m.img)}" data-p="${esc(m.prompt || '')}" alt="${esc(m.prompt || 'a picture')}"></div>`;
+  return `<div class="${cls}${m.photo ? ' pic' : ''}">` + (m.photo ? `<img src="${m.src || '/api/photo?id=' + m.id}" alt="${m.saw ? 'the photo it took' : 'your picture'}">` : '')
+    + (m.file ? `<div class="file">\u{1F4C4} ${esc(m.file)}</div>\n` : '') + (m.photo ? (m.saw ? `<div class="cap">${esc(m.cap || 'what I saw')}</div>` : `<div class="cap" style="color:inherit;font-size:15px">${esc(m.text)}</div>`) : m.you ? esc(m.text) : rich(m.text)) + '</div>'
+    + (m.via ? `<div class="via">${m.via === 'discord' ? (m.who ? esc(m.who) + ' on Discord' : 'on Discord') : 'asked on the buddy'}</div>` : '') + (m.stopped ? '<div class="via">stopped</div>' : '');
+}
+// Send is Stop while it answers; while it draws or talks too, unless you're writing something.
+function stops(){ return sent || C && (C.doing === 'answer' || C.doing && !$('t').value.trim() && !att) }
+function goBtn(){
+  const g = $('go'), s = !!stops(), w = C && C.doing;
+  if(g.classList.contains('stop') !== s){ g.classList.toggle('stop', s); g.innerHTML = s ? '<i></i>Stop' : 'Send' }
+  g.disabled = !C || !C.on && !s || !s && !!C.elsewhere;
+  g.title = s ? (C && C.elsewhere ? 'it\u2019s answering in another chat: stop it (Esc)' : w === 'picture' ? 'stop making the picture (Esc)' : w === 'voice' ? 'stop talking (Esc)' : 'stop (Esc)') : '';
+}
+async function halt(){ try{ await post('/api/do', {action: 'stop'}); sent = null; poll() }catch(e){ err('that didn\u2019t get through') } }
+function dayOf(t){ const d = new Date(t*1000), n = new Date(); const k = x => x.toDateString();
+  return k(d) === k(n) ? 'Today' : k(d) === k(new Date(n - 864e5)) ? 'Yesterday' : d.toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long'}) }
+// After the welcome it's your turn (settings.html, meet.js); and while there's no model yet, it says so.
+let turn = null, brain = null;
+function yourTurn(name){ turn = {name}; if(C) draw(); $('t').focus() }
+function brainIs(u){ const k = JSON.stringify([u.busy, u.chat, u.busy && Math.round(100*u.done/(u.total||1))]); if(k !== brainIs.k){ brainIs.k = k; brain = u; if(C) draw() } }
+const FIRST = [['Can you finish my\u2026'], ['Tell me something I don\u2019t know'], ['Set a timer for 10 minutes'], ['Write a wish list in Notepad'], ['Plot sine of x']];
+const noBrain = () => brain && !brain.chat;
+function hint(){
+  const pick = l => '<div class="try">' + l.map(([v,t]) => `<button data-v="${esc(v)}" onclick="tryIt(this.dataset.v)">${esc(t || v)}</button>`).join('') + '</div>';
+  if(!C.on) return '<b>The brain is off</b>Switch it on under General.';
+  if(noBrain()) return brain.busy ? `<b>My brain\u2019s on its way: ${Math.round(100*brain.done/(brain.total||1))}%</b>Look around, or close the window. I\u2019ll tell you when it\u2019s here.<div class="try"><button onclick="parent.show('setup')">How it\u2019s going</button></div>`
+    : '<b>I can\u2019t think yet</b>I need a model first. It\u2019s one button.<div class="try"><button onclick="parent.show(\'setup\')">Set me up</button></div>';
+  return turn ? `<b>Your turn${turn.name ? ", " + esc(turn.name) : ''}.</b>Ask me anything. Or one of these:` + pick(FIRST)
+    : '<b>Hey. What\u2019s up?</b>Ask anything, attach a picture, or press the mic and talk.' + pick(TRY);
+}
+const TRY = [['Set a timer for 10 minutes'], ['Tell me something I don\u2019t know'], ['/image ', 'Make a picture'], ['Plot sine of x'], ['/', 'All commands']];
+function draw(){
+  if(!C) return;
+  if(C.quitting){ clearInterval(timer); window.close(); document.body.innerHTML = '<p class="hint" style="margin-top:40vh">The brain has quit. You can close this window.</p>'; return }
+  const L = $('log'), end = L.scrollHeight - L.scrollTop - L.clientHeight < 60;
+  let h = '', day = null;
+  const list = msgs.concat(sent ? [sent] : []);
+  for(const m of list){ const d = dayOf(m.at || Date.now()/1000); if(d !== day){ h += `<div class="day">${d}</div>`; day = d } h += one(m) }
+  const now = !(C.thinking || sent) ? '' : C.draft ? `<div class="m glass">${rich(C.draft)}</div>`
+    : `<div class="m glass th"><i></i><i></i><i></i>${C.note ? 'thinking hard: ' + esc(C.note) : ''}</div>`;
+  if(!list.length && !C.thinking) h = '<div class="hint">' + hint() + '</div>';
+  // The answer being written changes four times a second: on its own, so the rest (and any
+  // text you've selected in it) stays put. "new" only animates; it isn't a change.
+  const col = $('hist'), key = h.replaceAll(' new', '');
+  if($('now').dataset.h !== now){ $('now').innerHTML = now; $('now').dataset.h = now; if(end || sent) L.scrollTop = L.scrollHeight }
+  if(col.dataset.h !== key){ col.innerHTML = h; col.dataset.h = key; if(end || sent) L.scrollTop = L.scrollHeight;
+    col.querySelectorAll('img').forEach(i => i.onload = () => { if(end || sent) L.scrollTop = L.scrollHeight }) }
+  if(msgs.length) seenId = msgs[msgs.length-1].id; else seenId = seenId === null ? 0 : seenId;
+  goBtn();
+  $('cam').style.display = C.camera || hasCam ? '' : 'none';
+  $('cam').title = C.camera ? 'Photo with the buddy\u2019s camera (hold something up)' : 'Take a photo with the laptop\u2019s camera';
+}
+function tryIt(v){ $('t').value = v; $('t').focus(); typed(); if(!v.startsWith('/')) send() }
+let threads = [], tid = null;
+function take(j){
+  if(j.threads) threads = j.threads;
+  if(j.thread !== tid){ if(tid !== null){ seenId = null; if(!j.msgs){ msgs = []; ver = null } $('hist').dataset.h = '\0'; requestAnimationFrame(() => $('log').scrollTop = 1e9) } tid = j.thread }
+  if(j.threads){ list(); const t = threads.find(t => t.id === tid); $('ttl').textContent = t && t.title || '' }
+  C = j; if(j.msgs){ msgs = j.msgs; ver = j.v } if(sent && !j.waiting) sent = null; if(sent && j.msgs) sent = null; who(); draw() }
+async function poll(){
+  try{ take(await (await fetch('/api/chat' + (ver === null ? '' : '?v=' + ver))).json()) }catch(e){}
+  clearTimeout(poll.t); if(!(C && C.quitting)) poll.t = setTimeout(poll, C && C.thinking ? 250 : 1000);
+}
+// Point at a graph: the values there.
+$('col').addEventListener('mousemove', e => {
+  const g = e.target.closest('.m.plot'); document.querySelectorAll('.m.plot .at').forEach(a => { if(!g || a.parentNode !== g) a.style.display = 'none' });
+  if(!g) return; const p = plots.get(+g.dataset.g), s = g.querySelector('svg').getBoundingClientRect(), a = g.querySelector('.at'), {W, L, R} = PLOTBOX;
+  const u = ((e.clientX - s.left) / s.width * W - L) / (W - L - R); if(u < 0 || u > 1 || e.clientY > s.bottom){ a.style.display = 'none'; return }
+  const x = p.x0 + u * (p.x1 - p.x0), n = v => isFinite(v) ? +v.toPrecision(4) + '' : '\u2013';
+  a.innerHTML = 'x ' + n(x) + p.curves.map(c => `<br><span style="color:${c.color}">y ${x < c.a || x > c.b ? '\u2013' : n(c.f(x))}</span>`).join('');
+  a.style.display = 'block'; const b = g.getBoundingClientRect(); a.style.top = e.clientY - b.top - 14 + 'px';
+  a.style.left = (e.clientX - b.left + 16 + a.offsetWidth > b.width ? e.clientX - b.left - 14 - a.offsetWidth : e.clientX - b.left + 16) + 'px' });
+$('col').addEventListener('mouseleave', () => document.querySelectorAll('.m.plot .at').forEach(a => a.style.display = 'none'));
+$('col').onclick = e => { const k = e.target.closest('[data-copy]');
+  if(k){ const m = msgs.find(m => m.id === +k.dataset.copy); if(m) navigator.clipboard.writeText(m.text).then(() => { k.textContent = 'Copied'; setTimeout(() => k.textContent = 'Copy', 1500) }).catch(() => err('couldn\u2019t copy it')); return }
+  const i = e.target.closest('img'); if(!i) return;
+  const n = i.dataset.n; $('bigimg').src = n ? pic(n) : i.src; $('bigask').style.display = $('bigagain').style.display = n ? '' : 'none';
+  $('bigask').onclick = async () => { $('big').classList.remove('on'); await attachBlob(await (await fetch(pic(n))).blob(), n); $('t').focus() };
+  $('bigagain').onclick = () => { $('big').classList.remove('on'); $('t').value = '/image ' + (i.dataset.p || ''); $('t').focus(); typed() };
+  $('big').classList.add('on') };
+$('big').onclick = e => { if(e.target === $('big')) $('big').classList.remove('on') };
+
+// ── The chats ──
+function side(on){ document.body.classList.toggle('side', on); if(on){ $('tq').value = ''; list(); $('tq').focus() } else $('t').focus() }
+let sure = null, naming = null;
+function list(){
+  if(naming) return;
+  const q = $('tq').value.trim().toLowerCase(); let h = '', day = null;
+  for(const t of threads){ const name = t.title || 'New chat'; if(q && !name.toLowerCase().includes(q)) continue;
+    const d = dayOf(t.at); if(d !== day){ h += `<em>${d}</em>`; day = d }
+    h += `<div class="t${t.id === tid ? ' on' : ''}${sure === t.id ? ' sure' : ''}" data-id="${esc(t.id)}" tabindex="0"><span title="${esc(name)}">${esc(name)}</span>`
+      + `<button class="ren" title="Rename"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button class="del" title="Delete">${sure === t.id ? 'Delete?' : '×'}</button></div>` }
+  if($('threads').dataset.h !== h){ $('threads').innerHTML = h || '<em>No chat with that name.</em>'; $('threads').dataset.h = h }
+}
+async function thread(action, id, title){ err(''); try{ sent = null; take(await post('/api/thread', {action, id, title})) }catch(e){ err(e.message) } }
+$('threads').onclick = e => { const d = e.target.closest('.t'); if(!d || e.target.closest('input')) return; const id = d.dataset.id;
+  if(e.target.closest('.del')){ if(sure === id){ sure = null; thread('delete', id) } else { sure = id; list(); clearTimeout(side.t); side.t = setTimeout(() => { sure = null; list() }, 3500) } return }
+  if(e.target.closest('.ren')){ rename(d, id); return }
+  if(id !== tid) thread('open', id); side(false) };
+$('threads').onkeydown = e => { if(e.key === 'Enter' && e.target.classList.contains('t')){ if(e.target.dataset.id !== tid) thread('open', e.target.dataset.id); side(false) } };
+function rename(d, id){
+  const s = d.querySelector('span'), i = document.createElement('input'); naming = id; i.value = (threads.find(t => t.id === id) || {}).title || ''; i.maxLength = 80;
+  s.replaceWith(i); i.focus(); i.select();
+  const done = ok => { if(naming !== id) return; naming = null; $('threads').dataset.h = '\0'; if(ok) thread('rename', id, i.value); else list() };
+  i.onblur = () => done(true); i.onkeydown = e => { e.stopPropagation(); if(e.key === 'Enter') done(true); if(e.key === 'Escape') done(false) };
+}
+$('tq').oninput = list;
+const fresh = () => { thread('new'); side(false) };
+$('tb').onclick = () => side(!document.body.classList.contains('side')); $('nb').onclick = fresh;
+// Who it is, one click away (the settings have it too). An older brain doesn't send the list.
+function who(){ const L = C.mode_list; $('who').classList.toggle('on', !!L); if(!L) return;
+  const k = JSON.stringify([L, C.mode_key]); if($('wm').dataset.k === k) return; $('wm').dataset.k = k;
+  $('wb').firstElementChild.textContent = C.mode;
+  $('wm').innerHTML = L.map(([id, n, h]) => `<button role="menuitem" data-w="${esc(id)}" class="${id === C.mode_key ? 'on' : ''}">${esc(n)}<i>${esc(h)}</i></button>`).join('') }
+$('hist').addEventListener('click', e => { const b = e.target.closest('[data-do]'); if(b){ b.disabled = true; post('/api/do', {action: b.dataset.do}).catch(() => err('that didn\u2019t get through')) } });
+$('wb').onclick = e => { e.stopPropagation(); $('wm').classList.toggle('on') };
+$('wm').onclick = e => { const b = e.target.closest('button'); $('wm').classList.remove('on'); $('t').focus();
+  if(b && b.dataset.w !== C.mode_key){ $('wb').firstElementChild.textContent = b.firstChild.textContent; post('/api/set', {key:'mode', value:b.dataset.w}).catch(() => err('couldn\u2019t switch')) } };
+addEventListener('click', e => { if(!$('who').contains(e.target)) $('wm').classList.remove('on') });
+addEventListener('keydown', e => { if(e.key === 'Escape') $('wm').classList.remove('on') });
+ $('shade').onclick = () => side(false);
+document.addEventListener('keydown', e => { if(e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'o'){ e.preventDefault(); fresh() } });
+
+// ── Commands: "/" shows them all. go(argument) sends it; false when the argument's missing. ──
+const say = t => { ask({text: t}); return true };
+const cmd = c => { post('/api/cmd', {c}).then(r => { if(r.said && r.said !== 'ok') err(r.said) }).catch(e => err(e.message)); return true };
+const CMDS = [
+ ['image', 'what', 'make a picture', a => a && say('make an image of ' + a)],
+ ['look', '[question]', 'take a photo and ask about it', a => { photo(a); return true }],
+ ['plot', 'function', 'a graph: sine of x, x^2 from -3 to 3', a => a && say('plot ' + a)],
+ ['web', 'what to look up', () => 'searches ' + (C && C.web || 'Wikipedia') + ' and answers from it', a => a && say('search the web for ' + a), () => C.web],
+ ['screen', '[question]', 'look at the window you\u2019re in', a => say('look at my screen: ' + (a || 'what do you see?')), () => C.screen],
+ ['copied', 'what to do with it', 'the text you copied: summarise it, make it politer\u2026', a => a && say('with what I copied: ' + a), () => C.screen],
+ ['write', 'something in an app', () => 'types it for you, in ' + ((C && C.types) || []).join(' or '), a => a && say('write ' + a), () => (C.types || []).length],
+ ['use', 'an app to do something', () => 'presses its buttons, in ' + ((C && C.uses) || []).join(' or '), a => a && say('use ' + a), () => (C.uses || []).length],
+ ['timer', 'minutes [what for]', 'a timer that rings', a => { const m = a.match(/^(\d+)\s*(.*)$/); return m && say('set a timer for ' + m[1] + ' minutes' + (m[2] ? ' for ' + m[2] : '')) }],
+ ['focus', '[minutes]', 'start a focus session', a => cmd('focus' + (parseInt(a) > 0 ? ' ' + parseInt(a) : ''))],
+ ['stop', '', 'end the focus session', () => cmd('stop')],
+ ['quiet', '[minutes]', 'no sounds for a while; 0 turns them back on', a => cmd(a === '0' ? 'mute off' : 'mute ' + (parseInt(a) || 60))],
+ ['mode', 'name', () => 'who it is: ' + ((C && C.modes) || []).join(', '), a => a && say('switch to ' + a + ' mode')],
+ ['think', 'question', 'a hard one: the Genius takes its time', a => a && say('think hard: ' + a)],
+ ['remember', 'something', 'keep a fact about you', a => a && say('remember that ' + a)],
+ ['forget', 'something', 'take it out of its memory', a => a && say('forget that ' + a)],
+ ['debate', '[topic] [two modes]', 'two modes argue it out loud', a => say('debate ' + a)],
+ ['story', '[about]', 'a bedtime story, read out in voices', a => say(a ? 'tell me a bedtime story about ' + a : 'story time')],
+ ['day', '', 'how your day is going', () => say('how is my day going?')],
+ ['scene', 'teleport | fly | nodoff | peek | whistle | sneeze', 'a little trick', a => a && cmd('scene ' + a), () => C.pet || C.buddy],
+ ['fx', 'hearts | confetti | firework', 'sparkles on the buddy', a => a && cmd('fx ' + a), () => C.buddy],
+ ['face', 'happy | sad | love | wink | dizzy | sleepy', 'the buddy pulls a face', a => a && cmd('expr ' + a), () => C.buddy],
+ ['summary', '', 'today\u2019s summary on the buddy', () => cmd('summary'), () => C.buddy],
+ ['new', '', 'a new chat; this one stays under Chats', () => { fresh(); return true }],
+ ['chats', '', 'your chats', () => { side(true); return true }],
+ ['clear', '', 'empty this chat (the diary keeps its own)', () => { post('/api/clear').then(take); return true }],
+];
+let sel = 0, items = [];
+function parts(v){ const i = v.search(/\s/), w = v.slice(1, i < 0 ? undefined : i).toLowerCase(); return i < 0 ? [w, null] : [w === 'draw' || w === 'picture' ? 'image' : w, v.slice(i+1).trim()] }
+function menu(){
+  const v = $('t').value, M = $('menu');
+  if(!v.startsWith('/') || v.includes('\n')){ M.classList.remove('on'); items = []; return }
+  const [w, a] = parts(v);
+  items = CMDS.filter(c => (!c[4] || (C && c[4]())) && (a === null ? c[0].startsWith(w) : c[0] === w));
+  sel = Math.max(0, Math.min(sel, items.length - 1));
+  M.innerHTML = items.map((c,i) => `<div data-i="${i}" class="${i === sel && a === null ? 'on' : ''}"><b>/${c[0]}</b><i>${esc(c[1])}</i><span>${esc(typeof c[2] === 'function' ? c[2]() : c[2])}</span></div>`).join('');
+  M.classList.toggle('on', items.length > 0);
+  const on = M.querySelector('.on'); if(on) on.scrollIntoView({block:'nearest'});
+}
+$('menu').onmousedown = e => { e.preventDefault(); const d = e.target.closest('div[data-i]'); if(d) choose(+d.dataset.i) };
+function choose(i){ const c = items[i]; if(!c) return; $('t').value = '/' + c[0] + (c[1] ? ' ' : ''); typed(); if(!c[1]) send(); else $('t').focus() }
+
+// ── Finishing your sentence, in grey: from what you've said before at once, else the model. ──
+let ghost = '', gt = null, gn = 0;
+function setGhost(g){ ghost = g; $('ghost').innerHTML = g ? esc($('t').value) + '<span>' + esc(g) + '</span>' : '' }
+function guess(){
+  clearTimeout(gt); setGhost('');
+  const v = $('t').value, n = ++gn;
+  if(!C || !C.complete || v.trim().length < 3 || $('t').selectionStart !== v.length) return;
+  if(v.startsWith('/')){ const [w,a] = parts(v), c = items[sel]; if(a === null && c && c[0] !== w) setGhost(c[0].slice(w.length)); return }
+  const low = v.toLowerCase();
+  const past = msgs.filter(m => m.you && !m.photo && m.text.length > v.length && m.text.toLowerCase().startsWith(low)).pop();
+  if(past){ setGhost(past.text.slice(v.length)); return }
+  gt = setTimeout(async () => { try{ const {more} = await post('/api/complete', {text: v});
+    if(more && n === gn && $('t').value === v) setGhost((/\s$/.test(v) ? '' : ' ') + more) }catch(e){} }, 450);
+}
+function size(){ const t = $('t'); t.style.height = '38px'; t.style.height = Math.min(170, t.scrollHeight) + 'px' }
+function typed(){ size(); menu(); guess(); goBtn() }
+$('t').addEventListener('input', () => { sel = 0; typed() });
+$('t').addEventListener('scroll', () => $('ghost').scrollTop = $('t').scrollTop);
+$('t').addEventListener('keydown', e => {
+  const open = $('menu').classList.contains('on') && parts($('t').value)[1] === null;
+  if(open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){ e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; menu(); guess(); return }
+  if(e.key === 'Tab' && open && !e.shiftKey){ e.preventDefault(); choose(sel); return }
+  if((e.key === 'Tab' && !e.shiftKey || e.key === 'ArrowRight' && $('t').selectionStart === $('t').value.length) && ghost){ e.preventDefault(); $('t').value += ghost; typed(); return }
+  if(e.key === 'Escape'){ const busy = dict || ghost || $('menu').classList.contains('on'); $('menu').classList.remove('on'); setGhost(''); if(dict) dictStop(true);
+    if(busy) e.stopPropagation() }
+  if(e.key === 'ArrowUp' && !$('t').value){ const m = msgs.filter(m => m.you).pop(); if(m){ e.preventDefault(); $('t').value = m.text; typed() } }
+  if(e.key === 'Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); if(open && parts($('t').value)[0] !== (items[sel]||[])[0]) choose(sel); else send() }
+});
+
+// ── Sending ──
+async function ask(b){
+  sent = {you: true, text: b.text || (b.file ? 'What\u2019s in this file?' : 'What is this?'), photo: !!b.photo, src: b.photo, file: b.file && b.file.name, at: Date.now()/1000}; draw();
+  try{ take(await post('/api/ask', b)); poll(); return true }
+  catch(e){ sent = null; draw(); err(e.message); return false }
+}
+async function send(){
+  const v = $('t').value.trim();
+  if(!C || !C.on || C.elsewhere || (!v && !att)) return;
+  if(v.startsWith('/') && !att){
+    const [w, a] = parts(v), c = CMDS.find(c => c[0] === w && (!c[4] || c[4]()));
+    if(!c){ err('no command /' + w + ': type / to see them'); return }
+    if(!c[3](a || '')){ err('/' + c[0] + ' ' + c[1]); return }
+    $('t').value = ''; typed(); return;
+  }
+  const b = {text: v}, was = att;
+  if(att) att.photo ? b.photo = att.photo : b.file = att.file;
+  $('t').value = ''; detach(); typed();
+  if(!await ask(b)){ $('t').value = v; att = was; showAtt(); typed() }
+}
+$('f').onsubmit = e => { e.preventDefault(); stops() ? halt() : send() };
+
+// ── Attaching: pictures go small (1024 px) as JPEG, anything else as text ──
+function showAtt(){ $('att').classList.toggle('on', !!att); goBtn(); if(!att) return; $('attimg').style.display = att.photo ? '' : 'none'; if(att.photo) $('attimg').src = att.photo; $('attname').textContent = att.name || '' }
+function detach(){ att = null; showAtt() }
+async function attachBlob(f, name){
+  if((f.type || '').startsWith('image/')){
+    let b; try{ b = await createImageBitmap(f) }catch(e){ err('can\u2019t read that picture'); return }
+    attachCanvas(b, b.width, b.height, name); return;
+  }
+  if(f.size > 2e6){ err('too big: text files up to 2 MB'); return }
+  const text = await f.text();
+  if(text.includes('\0') || text.includes('\uFFFD\uFFFD')){ err('only pictures and text files for now (notes, code, CSV\u2026)'); return }
+  att = {file: {name: name || 'file.txt', text: text.slice(0, 60000)}, name}; showAtt();
+}
+function attachCanvas(src, w, h, name){
+  const k = Math.min(1, 1024 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w*k); c.height = Math.round(h*k);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0, c.width, c.height);
+  att = {photo: c.toDataURL('image/jpeg', .86), name}; showAtt();
+}
+$('clip').onclick = () => $('pick').click();
+$('pick').onchange = async () => { const f = $('pick').files[0]; $('pick').value = ''; if(f) await attachBlob(f, f.name); $('t').focus() };
+$('t').addEventListener('paste', e => { const f = [...(e.clipboardData.files || [])][0]; if(f){ e.preventDefault(); attachBlob(f, f.name || 'pasted picture') } });
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop') });
+addEventListener('dragleave', e => { if(!e.relatedTarget) document.body.classList.remove('drop') });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drop'); const f = e.dataTransfer.files[0]; if(f) attachBlob(f, f.name) });
+
+// ── A photo: the buddy's camera when it's there, else the laptop's ──
+let hasCam = false, stream = null, camQ = '';
+if(navigator.mediaDevices) navigator.mediaDevices.enumerateDevices().then(d => { hasCam = d.some(x => x.kind === 'videoinput'); draw() }).catch(() => {});
+async function photo(q){
+  if(C.camera){ ask({text: q || 'What is this?', look: true}); return }
+  if(!hasCam){ err('no camera found: attach a picture instead'); return }
+  camQ = q || '';
+  try{ stream = await navigator.mediaDevices.getUserMedia({video: {width: 1280}}); $('vid').srcObject = stream; $('camo').classList.add('on') }
+  catch(e){ err('the camera didn\u2019t open: ' + e.message) }
+}
+function camOff(){ if(stream) stream.getTracks().forEach(t => t.stop()); stream = null; $('camo').classList.remove('on') }
+$('shoot').onclick = () => { const v = $('vid'); attachCanvas(v, v.videoWidth, v.videoHeight, 'photo'); camOff(); if(camQ){ $('t').value = camQ; send() } $('t').focus() };
+$('cam').onclick = () => { const q = $('t').value.trim(); if(C && C.camera){ $('t').value = ''; typed() } photo(q.startsWith('/') ? '' : q) };
+
+// ── Dictation: the brain records the laptop's mic and writes it down (Whisper) ──
+let dict = false, before = '';
+async function dictStart(){
+  err(''); before = $('t').value ? $('t').value.replace(/\s*$/, ' ') : '';
+  try{ await post('/api/dictate', {action: 'start'}) }catch(e){ err(e.message); return }
+  dict = true; $('mic').classList.add('on'); $('t').placeholder = 'Listening\u2026'; setGhost(''); dictPoll();
+}
+function dictStop(cancel){ post('/api/dictate', {action: cancel ? 'cancel' : 'stop'}).catch(() => {}); if(cancel){ $('t').value = before; dictEnd() } }
+function dictEnd(){ dict = false; $('mic').classList.remove('on'); $('t').placeholder = 'Say something, or / for commands'; $('t').focus(); typed() }
+async function dictPoll(){
+  if(!dict) return;
+  let d; try{ d = await (await fetch('/api/dictate')).json() }catch(e){ dictEnd(); return }
+  if(!dict) return;
+  $('mic').style.setProperty('--lv', d.level);
+  if(d.words){ $('t').value = before + d.words; size() }
+  if(!d.on && !d.busy){ if(d.error) err(d.error); else if(!d.words) err('didn\u2019t hear anything'); dictEnd(); return }
+  if(d.note || !d.on) $('t').placeholder = d.note || 'Writing it down\u2026';
+  setTimeout(dictPoll, 120);
+}
+$('mic').onclick = () => dict ? dictStop() : dictStart();
+
+document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(!$('big').classList.contains('on') && !document.body.classList.contains('side') && stops()) halt(); $('big').classList.remove('on'); camOff(); if(document.body.classList.contains('side')) side(false) } });
+// An app, not a web page: no browser menu, except in the text box and on selected words.
+document.addEventListener('contextmenu', e => { if(!e.target.closest('input, textarea') && !String(getSelection())) e.preventDefault() });
+poll();
+</script>
+</body>
+</html>

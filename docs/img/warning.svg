@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 300" font-family="Segoe UI, system-ui, sans-serif" role="img" aria-label="A drawing of Windows' warning: first click More info, then Run anyway">
+<rect width="860" height="300" rx="14" fill="#f3f4f8"/>
+<g id="a"><rect x="24" y="44" width="386" height="232" rx="6" fill="#1f5fa8"/><text x="46" y="84" font-size="20" fill="#fff">Windows protected your PC</text>
+<g fill="#cfe0f5"><rect x="46" y="106" width="320" height="8" rx="4"/><rect x="46" y="124" width="290" height="8" rx="4"/><rect x="46" y="142" width="180" height="8" rx="4"/></g>
+<text x="46" y="180" font-size="15" fill="#fff" text-decoration="underline">More info</text><rect x="280" y="232" width="108" height="28" fill="none" stroke="#cfe0f5"/><text x="334" y="251" font-size="13" fill="#cfe0f5" text-anchor="middle">Don't run</text></g>
+<ellipse cx="78" cy="175" rx="50" ry="19" fill="none" stroke="#ffb454" stroke-width="3"/>
+<g><rect x="450" y="44" width="386" height="232" rx="6" fill="#1f5fa8"/><text x="472" y="84" font-size="20" fill="#fff">Windows protected your PC</text>
+<g fill="#cfe0f5"><rect x="472" y="106" width="320" height="8" rx="4"/><rect x="472" y="124" width="290" height="8" rx="4"/></g>
+<text x="472" y="160" font-size="13" fill="#fff">App: Start Buddy.cmd</text><text x="472" y="180" font-size="13" fill="#fff">Publisher: Unknown publisher</text>
+<rect x="588" y="232" width="108" height="28" fill="none" stroke="#fff"/><text x="642" y="251" font-size="13" fill="#fff" text-anchor="middle">Run anyway</text><rect x="706" y="232" width="108" height="28" fill="none" stroke="#cfe0f5"/><text x="760" y="251" font-size="13" fill="#cfe0f5" text-anchor="middle">Don't run</text></g>
+<ellipse cx="642" cy="246" rx="64" ry="23" fill="none" stroke="#ffb454" stroke-width="3"/>
+<g fill="#333a4d" font-size="16" font-weight="600"><text x="24" y="30">1. More info</text><text x="450" y="30">2. Run anyway</text></g></svg>

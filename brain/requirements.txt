@@ -1,0 +1,14 @@
+# The upper ends: the versions after the ones it was tested with may change what it relies on.
+pystray>=0.19,<0.20
+Pillow>=10,<14
+sounddevice>=0.5,<0.6   # the voice plays through a chosen output, not just the default
+numpy>=2,<3
+# Hearing: faster-whisper itself goes in with --no-deps (start.cmd), because two of
+# its own needs have no build for Python 3.15 yet and aren't used here: PyAV (reads
+# audio files; it gets samples) and onnxruntime (voice detection; the buddy does that).
+ctranslate2>=4.6,<5
+tokenizers<1        # 1.0 renamed token_to_id, which faster-whisper 1.2 calls
+huggingface_hub<3
+discord.py>=2.7,<3      # Buddy on Discord (off until you switch it on); its Opus decoder reads voice messages
+PyNaCl>=1.5,<1.6     # Discord voice channels: the encryption of the connection...
+davey>=0.2,<0.3           # ...and end to end (voice_link.py speaks 0.2, not 0.1)

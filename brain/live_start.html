@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live talk</title>
+<link rel="icon" href="/icon.png">
+<style>
+/* The dashboard's Live link lands here (the brain's settings server, /live). Starting
+   needs this click: it opens the laptop's microphone. Live talk's own look (live.html). */
+:root{color-scheme:dark;--fg:#ebe8e4;--mut:#9aa0ab;--acc:#b48cff;--acc2:#8ecbff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#07080b;color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+  display:grid;place-items:center;overflow:hidden}
+.blob{position:fixed;border-radius:50%;filter:blur(90px);opacity:.55;animation:drift 18s ease-in-out infinite alternate}
+.b1{width:520px;height:520px;background:#5b3fa8;left:-120px;top:-160px}
+.b2{width:460px;height:460px;background:#1f5d8c;right:-140px;bottom:-140px;animation-delay:-6s}
+.b3{width:300px;height:300px;background:#7b3f8f;left:55%;top:20%;opacity:.3;animation-delay:-11s}
+@keyframes drift{to{transform:translate(60px,40px) scale(1.12)}}
+.card{position:relative;width:min(440px,92vw);padding:34px 30px 28px;border-radius:26px;text-align:center;
+  background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.025));
+  border:1px solid rgba(255,255,255,.13);backdrop-filter:blur(26px) saturate(150%);-webkit-backdrop-filter:blur(26px) saturate(150%);
+  box-shadow:0 30px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12)}
+.eyes{display:flex;gap:26px;justify-content:center;margin:2px 0 22px}
+.eyes i{width:30px;height:46px;border-radius:12px;background:#dff1ff;box-shadow:0 0 22px #8ecbff,0 0 60px #8ecbff66;
+  animation:blink 5.5s infinite}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+.busy .eyes i{animation:blink 5.5s infinite,look 2.4s ease-in-out infinite}
+@keyframes look{0%,100%{translate:-7px 0}50%{translate:7px 0}}
+h1{font-size:26px;margin:0;font-weight:700;letter-spacing:-.02em}h1 i{font-style:normal;color:var(--acc)}
+p{color:var(--mut);margin:10px 0 22px}
+button{font:inherit;font-weight:650;color:#140a24;background:linear-gradient(180deg,#c6a8ff,#a37cf5);border:0;
+  border-radius:14px;padding:12px 26px;cursor:pointer;box-shadow:0 8px 30px #b48cff55}
+button:hover{filter:brightness(1.08)}button:active{transform:translateY(1px)}
+button:disabled{opacity:.5;cursor:default}
+#st{min-height:22px;margin-top:16px;color:var(--acc2);font-size:13.5px}
+.bar{height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:12px;opacity:0;transition:opacity .3s}
+.busy .bar{opacity:1}.bar i{display:block;height:100%;width:30%;background:linear-gradient(90deg,transparent,var(--acc2),transparent);
+  animation:sweep 1.4s linear infinite}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.picks{display:grid;gap:10px;margin:0 0 22px;text-align:left}
+.pick{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:10px}
+.pick>b{font-size:12.5px;color:var(--mut);font-weight:600}
+.seg{display:flex;gap:4px;padding:3px;border-radius:12px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08)}
+.seg button{flex:1;padding:6px 4px;font-size:13px;font-weight:600;border-radius:9px;background:none;color:var(--fg);box-shadow:none}
+.seg button.on{background:rgba(180,140,255,.28);color:#fff}
+.seg button:hover{background:rgba(255,255,255,.08)}.seg button.on:hover{background:rgba(180,140,255,.34)}
+.pick select{font:inherit;font-size:13px;color:var(--fg);background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08);
+  border-radius:12px;padding:7px 10px;width:100%;min-width:0}
+.pick select option{background:#15161c}
+#hint{font-size:12.5px;color:var(--mut);min-height:18px;margin:-8px 0 16px}
+.busy .picks{opacity:.45;pointer-events:none}
+small{display:block;color:#6d7380;font-size:12px;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<div class="card" id="card">
+ <div class="eyes"><i></i><i></i></div>
+ <h1>live <i>talk</i></h1>
+ <p>Talk to it in real time: it guesses how your sentence ends while you speak and answers the moment you stop. It uses the laptop's microphone and speaker, and the whole graphics card while it runs.</p>
+ <div class="picks" id="picks"></div>
+ <div id="hint"></div>
+ <button id="go" onclick="start()">Start live talk</button>
+ <div class="bar"><i></i></div>
+ <div id="st"></div>
+ <small>It stops by itself a minute after you close its page.</small>
+</div>
+<script>
+const TOKEN = "{{TOKEN}}", $ = i => document.getElementById(i);
+const steps = ['freeing the graphics card', 'loading Gemma', 'loading Whisper', 'warming up the voice', 'nearly there'];
+let t0 = 0, O = null, C = {};
+const NAMES = {live_who: 'Who', live_model: 'Model', live_voice: 'Voice'};
+async function post(path, body){
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Token': TOKEN}, body: JSON.stringify(body)});
+  if(!r.ok) throw new Error(await r.text());
+}
+// The picks, saved as they're clicked (the settings window shows the same ones).
+async function loadPicks(){
+  try{
+    [O, C] = await Promise.all([fetch('/api/options', {cache: 'no-store'}).then(r => r.json()),
+                                fetch('/api/state', {cache: 'no-store'}).then(r => r.json()).then(s => s.config)]);
+  }catch(e){ return }
+  drawPicks();
+}
+function drawPicks(){
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let h = '';
+  const models = O.live_picks.live_model, e2b = models.some(p => p[0] === 'e2b');
+  if(!models.some(p => p[0] === C.live_model)) C.live_model = O.live_model || '';      // it runs the one that's there
+  for(const k of ['live_who', 'live_model', 'live_voice']){
+    if(O.live_picks[k].length > 3){        // every personality: too many for buttons
+      h += `<div class="pick"><b>${NAMES[k]}</b><select onchange="pick('${k}', this.value)">` + O.live_picks[k].map(([v,n]) =>
+        `<option value="${esc(v)}"${v === C[k] ? ' selected' : ''}>${esc(n)}</option>`).join('') + '</select></div>';
+      continue;
+    }
+    h += `<div class="pick"><b>${NAMES[k]}</b><div class="seg">` + O.live_picks[k].map(([v,n,help], i) =>
+      `<button class="${C[k] === v ? 'on' : ''}" title="${esc(help)}" onclick="pick('${k}',O.live_picks.${k}[${i}][0])">${esc(n)}</button>`).join('') + '</div></div>';
+  }
+  const mics = [['', "Windows' default"]].concat(O.inputs.map(n => [n, n]));
+  h += '<div class="pick"><b>Mic</b><select onchange="pick(\'live_mic\', this.value)">' + mics.map(([v,n]) =>
+    `<option value="${esc(v)}"${v === (O.live_mic || '') ? ' selected' : ''}>${esc(n)}</option>`).join('') + '</select></div>';
+  $('picks').innerHTML = h;
+  const unhinged = C.live_who === 'unhinged' || (C.live_who === 'auto' && C.mode === 'unhinged');
+  $('hint').textContent = unhinged ? 'Unhinged: the uncensored E2B' + (C.live_voice === 'caramel' ? ', in Caramel\u2019s voice' : ', in Kokoro\u2019s voice')
+    : !C.live_model ? 'It needs a model: get Gemma 4 E2B under Set up in the settings, or in LM Studio' + (models.length ? ', or pick one of yours' : '')
+    : C.live_voice === 'caramel' && C.live_model === 'e4b' && !e2b ? 'Caramel needs Gemma E2B beside it: Kokoro speaks until that\u2019s downloaded'
+    : C.live_voice === 'caramel' && C.live_model === 'e4b' ? 'Caramel brings E2B: there\u2019s no room for it beside E4B'
+    : (O.live_picks.live_who.find(p => p[0] === C.live_who) || [,,''])[2];
+}
+async function pick(k, v){
+  if(k === 'live_mic') O.live_mic = v; else C[k] = v;
+  drawPicks();
+  try{ await post('/api/set', {key: k, value: v}) }catch(e){ $('st').textContent = 'couldn\u2019t save that: ' + e.message }
+}
+async function state(){ return (await (await fetch('/api/state', {cache: 'no-store'})).json()).live }
+async function start(){
+  $('go').disabled = true;
+  $('card').classList.add('busy');
+  t0 = Date.now();
+  try{
+    await fetch('/api/do', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Token': TOKEN},
+                            body: JSON.stringify({action: 'live_start_here'})});
+  }catch(e){ $('st').textContent = 'the brain isn\u2019t answering: is its tray icon there?'; return }
+  wait();
+}
+async function wait(){
+  let L;
+  try{ L = await state() }catch(e){ setTimeout(wait, 1000); return }
+  if(L.ready){ $('st').textContent = 'ready'; location.href = L.url; return }
+  if(L.error){ $('st').textContent = L.error; $('go').disabled = false; $('card').classList.remove('busy'); return }
+  const s = Math.floor((Date.now() - t0) / 1000);
+  $('st').textContent = steps[Math.min(steps.length - 1, Math.floor(s / 7))] + '\u2026 ' + s + ' s';
+  setTimeout(wait, 700);
+}
+loadPicks();
+// Already starting (from the tray, say): wait for it with no click.
+state().then(L => { if(L.on){ $('go').disabled = true; $('card').classList.add('busy'); t0 = Date.now(); wait() } }).catch(() => {});
+
+// An app, not a web page: no browser menu on right click, except in text boxes.
+document.addEventListener('contextmenu', e => { if(!e.target.closest('input, textarea')) e.preventDefault() });
+</script>
+</body>
+</html>

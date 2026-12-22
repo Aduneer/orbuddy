@@ -1,0 +1,322 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 1210" width="1240" height="1210" font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+<rect width="1240" height="1210" fill="#f9fafb"/>
+<text x="30" y="42" font-size="24" fill="#111827" font-weight="700" text-anchor="start">Desk buddy: soldering guide</text>
+<text x="30" y="66" font-size="14" fill="#6b7280" font-weight="400" text-anchor="start">Build each card as its own little module, test it, then join the modules with the two bus bars and plug 13 wires onto the XIAO.</text>
+<g>
+<rect x="20" y="86" width="1200" height="270" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="36" y="114" font-size="16" fill="#111827" font-weight="700" text-anchor="start">The 13 wires onto the XIAO</text>
+<text x="36" y="133" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">One female Dupont plug per pin (cut from the kit's jumpers). Label each wire with tape.</text>
+<rect x="540" y="140" width="160" height="206" rx="12" fill="#1f3b2c"/>
+<rect x="592" y="130" width="56" height="18" rx="5" fill="#9ca3af" stroke="#4b5563"/>
+<text x="620" y="143" font-size="10" fill="#1f2937" font-weight="400" text-anchor="middle">USB-C</text>
+<text x="620" y="250" font-size="20" fill="#ffffff" font-weight="700" text-anchor="middle">XIAO</text>
+<text x="620" y="270" font-size="11" fill="#cbd5e1" font-weight="400" text-anchor="middle">top view, USB up</text>
+<rect x="532" y="155" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="526" y="166.5" font-size="13" fill="#111827" font-weight="700" text-anchor="end">D0</text>
+<polyline points="494,162 440,162" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="210" y="151.0" width="230" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="220" y="166.5" font-size="13" fill="#9a3412" font-weight="600">buzzer module: 1 kΩ</text>
+<rect x="532" y="182" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="526" y="193.5" font-size="13" fill="#111827" font-weight="700" text-anchor="end">D1</text>
+<polyline points="494,189 440,189" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="210" y="178.0" width="230" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="220" y="193.5" font-size="13" fill="#9a3412" font-weight="600">button</text>
+<rect x="532" y="209" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="526" y="220.5" font-size="13" fill="#111827" font-weight="700" text-anchor="end">D2</text>
+<polyline points="494,216 440,216" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="210" y="205.0" width="230" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="220" y="220.5" font-size="13" fill="#9a3412" font-weight="600">knob, middle leg</text>
+<rect x="532" y="236" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="526" y="247.5" font-size="13" fill="#111827" font-weight="700" text-anchor="end">D3</text>
+<polyline points="494,243 440,243" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="210" y="232.0" width="230" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="220" y="247.5" font-size="13" fill="#9a3412" font-weight="600">foil touch pad</text>
+<rect x="532" y="263" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="526" y="274.5" font-size="13" fill="#111827" font-weight="700" text-anchor="end">D4</text>
+<polyline points="494,270 440,270" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="210" y="259.0" width="230" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="220" y="274.5" font-size="13" fill="#9a3412" font-weight="600">OLED SDA</text>
+<rect x="532" y="290" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="526" y="301.5" font-size="13" fill="#111827" font-weight="700" text-anchor="end">D5</text>
+<polyline points="494,297 440,297" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="210" y="286.0" width="230" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="220" y="301.5" font-size="13" fill="#9a3412" font-weight="600">OLED SCL</text>
+<rect x="532" y="317" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="526" y="328.5" font-size="13" fill="#111827" font-weight="700" text-anchor="end">D6</text>
+<text x="440" y="328.5" font-size="12" fill="#9ca3af" font-weight="400" text-anchor="end">(leave empty)</text>
+<rect x="694" y="155" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="714" y="166.5" font-size="13" fill="#111827" font-weight="700" text-anchor="start">5V</text>
+<polyline points="750,162 800,162" fill="none" stroke="#9d174d" stroke-width="2" stroke-linejoin="round"/>
+<rect x="800" y="151.0" width="210" height="22" rx="7" fill="#9d174d" stroke="#9d174d" stroke-width="1.5"/>
+<text x="810" y="166.5" font-size="13" fill="#ffffff" font-weight="600">buzzer module: 100 Ω</text>
+<rect x="694" y="182" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="714" y="193.5" font-size="13" fill="#111827" font-weight="700" text-anchor="start">GND</text>
+<polyline points="750,189 800,189" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="800" y="178.0" width="210" height="22" rx="7" fill="#111827" stroke="#111827" stroke-width="1.5"/>
+<text x="810" y="193.5" font-size="13" fill="#ffffff" font-weight="600">GND bus</text>
+<rect x="694" y="209" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="714" y="220.5" font-size="13" fill="#111827" font-weight="700" text-anchor="start">3V3</text>
+<polyline points="750,216 800,216" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+<rect x="800" y="205.0" width="210" height="22" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="810" y="220.5" font-size="13" fill="#991b1b" font-weight="600">3V3 bus</text>
+<rect x="694" y="236" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="714" y="247.5" font-size="13" fill="#111827" font-weight="700" text-anchor="start">D10</text>
+<polyline points="750,243 800,243" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="800" y="232.0" width="210" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="810" y="247.5" font-size="13" fill="#9a3412" font-weight="600">RGB green, via 100 Ω</text>
+<rect x="694" y="263" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="714" y="274.5" font-size="13" fill="#111827" font-weight="700" text-anchor="start">D9</text>
+<polyline points="750,270 800,270" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="800" y="259.0" width="210" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="810" y="274.5" font-size="13" fill="#9a3412" font-weight="600">RGB red, via 220 Ω</text>
+<rect x="694" y="290" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="714" y="301.5" font-size="13" fill="#111827" font-weight="700" text-anchor="start">D8</text>
+<polyline points="750,297 800,297" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="800" y="286.0" width="210" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="810" y="301.5" font-size="13" fill="#9a3412" font-weight="600">light module, middle</text>
+<rect x="694" y="317" width="14" height="14" rx="3" fill="#d4a017"/>
+<text x="714" y="328.5" font-size="13" fill="#111827" font-weight="700" text-anchor="start">D7</text>
+<polyline points="750,324 800,324" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="800" y="313.0" width="210" height="22" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="810" y="328.5" font-size="13" fill="#9a3412" font-weight="600">RGB blue, via 100 Ω</text>
+<text x="1030" y="160" font-size="13" fill="#111827" font-weight="700" text-anchor="start">Tag colours</text>
+<rect x="1030" y="174.0" width="180" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="1040" y="190.5" font-size="13" fill="#9a3412" font-weight="600">XIAO signal pin</text>
+<rect x="1030" y="206.0" width="180" height="24" rx="7" fill="#111827" stroke="#111827" stroke-width="1.5"/>
+<text x="1040" y="222.5" font-size="13" fill="#ffffff" font-weight="600">GND bus</text>
+<rect x="1030" y="238.0" width="180" height="24" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="1040" y="254.5" font-size="13" fill="#991b1b" font-weight="600">3V3 bus</text>
+<rect x="1030" y="270.0" width="180" height="24" rx="7" fill="#9d174d" stroke="#9d174d" stroke-width="1.5"/>
+<text x="1040" y="286.5" font-size="13" fill="#ffffff" font-weight="600">XIAO 5V pin</text>
+<text x="1030" y="320" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">5V goes to the buzzer only.</text>
+<text x="1030" y="337" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Never to 3V3, the knob or a pin.</text>
+</g>
+<g transform="translate(20,376)">
+<rect x="0" y="0" width="390" height="260" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="16" y="28" font-size="16" fill="#111827" font-weight="700" text-anchor="start">OLED screen</text>
+<text x="16" y="47" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">4 leads. Check the pin order printed on your board.</text>
+<rect x="24" y="62" width="160" height="56" rx="4" fill="#1e3a8a" stroke="#1e293b" stroke-width="1.5"/>
+<rect x="52" y="72" width="104" height="30" rx="2" fill="#0b1220"/>
+<circle cx="48" cy="124" r="3.5" fill="#d4a017"/>
+<text x="48" y="141" font-size="11" fill="#111827" font-weight="600" text-anchor="middle">GND</text>
+<circle cx="80" cy="124" r="3.5" fill="#d4a017"/>
+<text x="80" y="141" font-size="11" fill="#111827" font-weight="600" text-anchor="middle">VCC</text>
+<circle cx="112" cy="124" r="3.5" fill="#d4a017"/>
+<text x="112" y="141" font-size="11" fill="#111827" font-weight="600" text-anchor="middle">SCL</text>
+<circle cx="144" cy="124" r="3.5" fill="#d4a017"/>
+<text x="144" y="141" font-size="11" fill="#111827" font-weight="600" text-anchor="middle">SDA</text>
+<polyline points="144,146 144,156 222,156" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="144.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="160.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D4</text>
+<polyline points="112,146 112,179 222,179" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="167.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="183.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D5</text>
+<polyline points="80,146 80,202 222,202" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="190.0" width="150" height="24" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="232" y="206.5" font-size="13" fill="#991b1b" font-weight="600">3V3 bus</text>
+<polyline points="48,146 48,225 222,225" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="213.0" width="150" height="24" rx="7" fill="#111827" stroke="#111827" stroke-width="1.5"/>
+<text x="232" y="229.5" font-size="13" fill="#ffffff" font-weight="600">GND bus</text>
+<text x="16" y="250" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Leave ~3 cm extra so the face can be opened.</text>
+</g>
+<g transform="translate(425,376)">
+<rect x="0" y="0" width="390" height="260" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="16" y="28" font-size="16" fill="#111827" font-weight="700" text-anchor="start">Button</text>
+<text x="16" y="47" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">2 leads, on diagonally opposite legs.</text>
+<rect x="70" y="84" width="56" height="56" rx="5" fill="#e5e7eb" stroke="#374151" stroke-width="1.5"/>
+<circle cx="98" cy="112" r="15" fill="#374151"/>
+<rect x="56" y="89" width="12" height="6" rx="1" fill="#d4a017"/>
+<rect x="128" y="89" width="12" height="6" rx="1" fill="#d1d5db"/>
+<rect x="56" y="129" width="12" height="6" rx="1" fill="#d1d5db"/>
+<rect x="128" y="129" width="12" height="6" rx="1" fill="#d4a017"/>
+<polyline points="56,92 40,92 40,70 190,70 190,150 222,150" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="138.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="154.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D1</text>
+<polyline points="140,132 170,132 170,190 222,190" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="178.0" width="150" height="24" rx="7" fill="#111827" stroke="#111827" stroke-width="1.5"/>
+<text x="232" y="194.5" font-size="13" fill="#ffffff" font-weight="600">GND bus</text>
+<text x="16" y="226" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Legs on the same side can be joined inside the</text>
+<text x="16" y="242" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">switch; the diagonal pair always switches.</text>
+</g>
+<g transform="translate(830,376)">
+<rect x="0" y="0" width="390" height="260" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="16" y="28" font-size="16" fill="#111827" font-weight="700" text-anchor="start">Knob (potentiometer)</text>
+<text x="16" y="47" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">3 leads. Middle leg is the signal.</text>
+<rect x="58" y="66" width="96" height="62" rx="6" fill="#bfdbfe" stroke="#1e40af" stroke-width="1.5"/>
+<circle cx="106" cy="97" r="17" fill="#ffffff" stroke="#1e40af" stroke-width="1.5"/>
+<circle cx="136" cy="132" r="3.5" fill="#d4a017"/>
+<polyline points="136,136 136,160 222,160" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="148.0" width="150" height="24" rx="7" fill="#111827" stroke="#111827" stroke-width="1.5"/>
+<text x="232" y="164.5" font-size="13" fill="#ffffff" font-weight="600">GND bus</text>
+<circle cx="106" cy="132" r="3.5" fill="#d4a017"/>
+<polyline points="106,136 106,188 222,188" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="176.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="192.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D2</text>
+<circle cx="76" cy="132" r="3.5" fill="#d4a017"/>
+<polyline points="76,136 76,216 222,216" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="204.0" width="150" height="24" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="232" y="220.5" font-size="13" fill="#991b1b" font-weight="600">3V3 bus</text>
+<text x="16" y="248" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Knob turns the wrong way? Swap the two outer leads.</text>
+</g>
+<g transform="translate(20,651)">
+<rect x="0" y="0" width="390" height="260" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="16" y="28" font-size="16" fill="#111827" font-weight="700" text-anchor="start">Buzzer module</text>
+<text x="16" y="47" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Built in the air. Heat-shrink every joint.</text>
+<polyline points="120,66 222,66" fill="none" stroke="#9d174d" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="54.0" width="150" height="24" rx="7" fill="#9d174d" stroke="#9d174d" stroke-width="1.5"/>
+<text x="232" y="70.5" font-size="13" fill="#ffffff" font-weight="600">XIAO 5V</text>
+<rect x="114" y="72" width="12" height="28" rx="2" fill="#fde68a" stroke="#111827" stroke-width="1.5"/>
+<text x="132" y="90.0" font-size="12" fill="#111827" font-weight="400" text-anchor="start">100 Ω</text>
+<polyline points="120,66 120,72" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="120,100 120,116" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="120" cy="130" r="14" fill="#ffffff" stroke="#111827" stroke-width="2"/>
+<text x="120" y="134" font-size="10" fill="#111827" font-weight="700" text-anchor="middle">BZ</text>
+<text x="94" y="122" font-size="14" fill="#111827" font-weight="700" text-anchor="start">+</text>
+<text x="95" y="147" font-size="14" fill="#111827" font-weight="700" text-anchor="start">−</text>
+<polyline points="120,108 160,108 160,120" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="160,140 160,152 120,152" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="152,140 168,140 160,124" fill="#111827"/>
+<polyline points="151,122 169,122" fill="none" stroke="#111827" stroke-width="3" stroke-linejoin="round"/>
+<text x="174" y="128" font-size="11" fill="#111827" font-weight="400" text-anchor="start">1N4007</text>
+<text x="174" y="142" font-size="11" fill="#6b7280" font-weight="400" text-anchor="start">stripe to +</text>
+<circle cx="120" cy="108" r="2.5" fill="#111827"/>
+<circle cx="120" cy="152" r="2.5" fill="#111827"/>
+<polyline points="120,144 120,168" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="114" cy="186" r="18" fill="#ffffff" stroke="#111827" stroke-width="2"/>
+<polyline points="106,175 106,197" fill="none" stroke="#111827" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="120,168 120,172 107,179" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="107,193 120,200 120,206" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<text x="126" y="174" font-size="11" fill="#6b7280" font-weight="400" text-anchor="start">C</text>
+<text x="126" y="206" font-size="11" fill="#6b7280" font-weight="400" text-anchor="start">E</text>
+<text x="90" y="182" font-size="11" fill="#6b7280" font-weight="400" text-anchor="start">B</text>
+<text x="142" y="190" font-size="11" fill="#111827" font-weight="400" text-anchor="start">PN2222</text>
+<polyline points="106,186 80,186" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="40" y="180" width="38" height="12" rx="2" fill="#fde68a" stroke="#111827" stroke-width="1.5"/>
+<text x="58" y="205" font-size="12" fill="#111827" font-weight="400" text-anchor="middle">1 kΩ</text>
+<polyline points="40,186 28,186 28,246 222,246" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="234.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="250.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D0</text>
+<polyline points="120,206 120,222 222,222" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="210.0" width="150" height="24" rx="7" fill="#111827" stroke="#111827" stroke-width="1.5"/>
+<text x="232" y="226.5" font-size="13" fill="#ffffff" font-weight="600">GND bus</text>
+<text x="222" y="170" font-size="11" fill="#6b7280" font-weight="400" text-anchor="start">PN2222: flat face to you,</text>
+<text x="222" y="184" font-size="11" fill="#6b7280" font-weight="400" text-anchor="start">legs down = E · B · C</text>
+</g>
+<g transform="translate(425,651)">
+<rect x="0" y="0" width="390" height="260" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="16" y="28" font-size="16" fill="#111827" font-weight="700" text-anchor="start">RGB LED module</text>
+<text x="16" y="47" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Resistor onto each colour leg: red 220 Ω, green and blue 100 Ω.</text>
+<path d="M 64 106 L 64 80 A 26 26 0 0 1 116 80 L 116 106 Z" fill="#f3f4f6" stroke="#374151" stroke-width="1.5"/>
+<rect x="60" y="104" width="60" height="6" rx="1" fill="#e5e7eb" stroke="#374151" stroke-width="1"/>
+<text x="70" y="124" font-size="11" fill="#dc2626" font-weight="700" text-anchor="middle">R</text>
+<text x="83" y="124" font-size="11" fill="#111827" font-weight="700" text-anchor="middle">−</text>
+<text x="97" y="124" font-size="11" fill="#16a34a" font-weight="700" text-anchor="middle">G</text>
+<text x="110" y="124" font-size="11" fill="#2563eb" font-weight="700" text-anchor="middle">B</text>
+<polyline points="110,128 110,134" fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round"/>
+<rect x="106" y="134" width="8" height="22" rx="2" fill="#fde68a" stroke="#111827" stroke-width="1.2"/>
+<polyline points="110,156 110,164 222,164" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="152.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="168.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D7</text>
+<polyline points="97,128 97,134" fill="none" stroke="#16a34a" stroke-width="2" stroke-linejoin="round"/>
+<rect x="93" y="134" width="8" height="22" rx="2" fill="#fde68a" stroke="#111827" stroke-width="1.2"/>
+<polyline points="97,156 97,186 222,186" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="174.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="190.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D10</text>
+<polyline points="83,128 83,208 222,208" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="196.0" width="150" height="24" rx="7" fill="#111827" stroke="#111827" stroke-width="1.5"/>
+<text x="232" y="212.5" font-size="13" fill="#ffffff" font-weight="600">GND bus</text>
+<polyline points="70,128 70,134" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+<rect x="66" y="134" width="8" height="22" rx="2" fill="#fde68a" stroke="#111827" stroke-width="1.2"/>
+<polyline points="70,156 70,230 222,230" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="218.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="234.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D9</text>
+<text x="16" y="252" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Long leg = shared GND. Use the leg order you found.</text>
+</g>
+<g transform="translate(830,651)">
+<rect x="0" y="0" width="390" height="260" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="16" y="28" font-size="16" fill="#111827" font-weight="700" text-anchor="start">Light module</text>
+<text x="16" y="47" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Photoresistor + 100 kΩ, joined in the middle.</text>
+<polyline points="110,74 222,74" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="62.0" width="150" height="24" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="232" y="78.5" font-size="13" fill="#991b1b" font-weight="600">3V3 bus</text>
+<polyline points="110,74 110,86" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="96" y="86" width="28" height="40" rx="6" fill="#fef3c7" stroke="#111827" stroke-width="1.5"/>
+<path d="M 102 96 q 4 4 0 8 q -4 4 0 8 q 4 4 0 8" fill="none" stroke="#b45309" stroke-width="1.5"/>
+<text x="88" y="110" font-size="12" fill="#111827" font-weight="600" text-anchor="end">LDR</text>
+<polyline points="110,126 110,166" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="110" cy="146" r="4" fill="#111827"/>
+<polyline points="110,146 222,146" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="134.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="150.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D8</text>
+<rect x="104" y="166" width="12" height="34" rx="2" fill="#fde68a" stroke="#111827" stroke-width="1.5"/>
+<text x="96" y="188" font-size="12" fill="#111827" font-weight="600" text-anchor="end">100 kΩ</text>
+<polyline points="110,200 110,218 222,218" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="206.0" width="150" height="24" rx="7" fill="#111827" stroke="#111827" stroke-width="1.5"/>
+<text x="232" y="222.5" font-size="13" fill="#ffffff" font-weight="600">GND bus</text>
+<text x="16" y="248" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">100 kΩ bands: brown, black, yellow.</text>
+</g>
+<g transform="translate(20,926)">
+<rect x="0" y="0" width="390" height="260" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="16" y="28" font-size="16" fill="#111827" font-weight="700" text-anchor="start">Head-pat pad</text>
+<text x="16" y="47" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">1 lead. No GND, no resistor.</text>
+<rect x="40" y="74" width="120" height="90" rx="3" fill="#e5e7eb" stroke="#6b7280" stroke-width="1.5"/>
+<text x="100" y="112" font-size="12" fill="#374151" font-weight="400" text-anchor="middle">kitchen foil</text>
+<text x="100" y="128" font-size="12" fill="#374151" font-weight="400" text-anchor="middle">4 × 4 cm or more</text>
+<rect x="120" y="136" width="30" height="14" rx="2" fill="#fde68a" opacity="0.8"/>
+<polyline points="135,143 190,143 190,120 222,120" fill="none" stroke="#ea580c" stroke-width="2" stroke-linejoin="round"/>
+<rect x="222" y="108.0" width="150" height="24" rx="7" fill="#fff1e6" stroke="#ea580c" stroke-width="1.5"/>
+<text x="232" y="124.5" font-size="13" fill="#9a3412" font-weight="600">XIAO D3</text>
+<text x="16" y="200" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Solder won't stick to foil: strip 1 cm, lay it</text>
+<text x="16" y="216" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">flat on the foil and tape over it.</text>
+<text x="16" y="240" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Foil goes inside the top, away from other wires.</text>
+</g>
+<g transform="translate(425,926)">
+<rect x="0" y="0" width="390" height="260" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="16" y="28" font-size="16" fill="#111827" font-weight="700" text-anchor="start">GND bus</text>
+<text x="16" y="47" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">6 leads in, 1 out to the XIAO GND pin.</text>
+<rect x="40" y="136" width="310" height="8" rx="3" fill="#9ca3af" stroke="#111827" stroke-width="1.5"/>
+<polyline points="60.0,92 60.0,136" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="60.0" cy="140" r="3" fill="#111827"/>
+<text x="60.0" y="84" font-size="12" fill="#111827" font-weight="600" text-anchor="middle">OLED</text>
+<polyline points="114.0,92 114.0,136" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="114.0" cy="140" r="3" fill="#111827"/>
+<text x="114.0" y="84" font-size="12" fill="#111827" font-weight="600" text-anchor="middle">knob</text>
+<polyline points="168.0,92 168.0,136" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="168.0" cy="140" r="3" fill="#111827"/>
+<text x="168.0" y="84" font-size="12" fill="#111827" font-weight="600" text-anchor="middle">button</text>
+<polyline points="222.0,92 222.0,136" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="222.0" cy="140" r="3" fill="#111827"/>
+<text x="222.0" y="84" font-size="12" fill="#111827" font-weight="600" text-anchor="middle">buzzer</text>
+<polyline points="276.0,92 276.0,136" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="276.0" cy="140" r="3" fill="#111827"/>
+<text x="276.0" y="84" font-size="12" fill="#111827" font-weight="600" text-anchor="middle">RGB</text>
+<polyline points="330.0,92 330.0,136" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="330.0" cy="140" r="3" fill="#111827"/>
+<text x="330.0" y="84" font-size="12" fill="#111827" font-weight="600" text-anchor="middle">light</text>
+<polyline points="340,144 340,178" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+<rect x="190" y="178.0" width="170" height="24" rx="7" fill="#111827" stroke="#111827" stroke-width="1.5"/>
+<text x="200" y="194.5" font-size="13" fill="#ffffff" font-weight="600">→ XIAO GND</text>
+<text x="16" y="222" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Bar: 5 cm of stripped solid wire. Solder each lead</text>
+<text x="16" y="238" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">along it, then wrap it in Kapton or tape.</text>
+</g>
+<g transform="translate(830,926)">
+<rect x="0" y="0" width="390" height="260" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<text x="16" y="28" font-size="16" fill="#111827" font-weight="700" text-anchor="start">3V3 bus</text>
+<text x="16" y="47" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">3 leads in, 1 out to the XIAO 3V3 pin.</text>
+<rect x="40" y="136" width="310" height="8" rx="3" fill="#9ca3af" stroke="#dc2626" stroke-width="1.5"/>
+<polyline points="60.0,92 60.0,136" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="60.0" cy="140" r="3" fill="#111827"/>
+<text x="60.0" y="84" font-size="12" fill="#111827" font-weight="600" text-anchor="middle">OLED</text>
+<polyline points="195.0,92 195.0,136" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="195.0" cy="140" r="3" fill="#111827"/>
+<text x="195.0" y="84" font-size="12" fill="#111827" font-weight="600" text-anchor="middle">knob</text>
+<polyline points="330.0,92 330.0,136" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="330.0" cy="140" r="3" fill="#111827"/>
+<text x="330.0" y="84" font-size="12" fill="#111827" font-weight="600" text-anchor="middle">light</text>
+<polyline points="340,144 340,178" fill="none" stroke="#dc2626" stroke-width="2" stroke-linejoin="round"/>
+<rect x="190" y="178.0" width="170" height="24" rx="7" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="200" y="194.5" font-size="13" fill="#991b1b" font-weight="600">→ XIAO 3V3</text>
+<text x="16" y="222" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Same bar method. Nothing on 5V joins this bus.</text>
+<text x="16" y="238" font-size="12" fill="#6b7280" font-weight="400" text-anchor="start">Wrap it so it can't touch the GND bus.</text>
+</g>
+</svg>

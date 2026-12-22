@@ -1,0 +1,63 @@
+# Local credentials: never commit. buddy/secrets.h.example is the template;
+# secret.txt holds the WiFi details secrets.h was made from.
+secrets.h
+secrets.h.*
+!secrets.h.example
+secret.txt
+discord_token*
+*.bak
+
+# Build output
+build/
+*.bin
+*.elf
+*.map
+*.hex
+*.d
+*.o
+
+# Python
+__pycache__/
+*.pyc
+
+# The buddy's brain on the laptop: its Python environment, log and local settings.
+.venv/
+venv/
+brain/brain.log*
+brain/voice.log
+brain/setup.log
+brain/kokoro.log
+brain/xtts.log
+brain/config.json
+brain/dream.json
+brain/first.json
+brain/live_memory.json
+brain/live_talk.log
+brain/live_llama.log
+
+# Voice samples rendered to listen to and pick from: not part of the project.
+voice-samples/
+
+# Editor and OS cruft
+.claude/
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+brain/buddy.ico
+brain/genius.log
+brain/chats/
+brain/chat.json
+brain/personalities.json
+brain/personalities.tmp
+brain/chat.tmp
+brain/discord_token.txt
+
+# Logs, leftovers and anything personal
+*.log
+*.log.*
+*.tmp
+.env
+vault/
+*.wav

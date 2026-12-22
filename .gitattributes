@@ -1,0 +1,4 @@
+# WSL runs these: Windows line endings would break bash
+*.sh text eol=lf
+# cmd.exe loses its labels in a file with Unix line endings
+*.cmd text eol=crlf
