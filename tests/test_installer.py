@@ -260,7 +260,7 @@ class SetUp(unittest.TestCase):
             folder.mkdir(parents=True, exist_ok=True)
             self.it.tell(item[2])
             inside = {"uv.zip": ["uv.exe"], "sd.zip": ["sd-server.exe"], "cudart.zip": [engine.CUDA],
-                      "torch.zip": ["torch/lib/torch.dll", "torch/lib/big.lib", "torch/include/a.h", "torch/__init__.py"]}.get(item[1])
+                      **dict.fromkeys(("torch.zip", "torch-cu130.zip"), ["torch/lib/torch.dll", "torch/lib/big.lib", "torch/include/a.h", "torch/__init__.py"])}.get(item[1])
             if inside:
                 with zipfile.ZipFile(folder / item[1], "w") as z:
                     for n in inside:
@@ -298,6 +298,45 @@ class SetUp(unittest.TestCase):
         self.assertIn("driver", self.it.error)
         self.assertEqual((self.ready, engine.caramel()), ([], None))
         self.assertTrue((installer.HOME / "downloads" / "torch.zip").exists())        # not 2.6 GB again
+
+    def card(self, cap, driver, name="NVIDIA GeForce RTX 3060 Laptop GPU"):
+        self.it.hw = {**self.it.hw, "card": name}
+        p = mock.patch.object(installer, "generation", return_value=(cap, driver))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_the_pytorch_for_that_card(self):
+        """An RTX 50 got one without code for it: 5 GB, and then "update the driver"."""
+        for cap, name, torch in ((8, "RTX 3060", installer.TORCH), (6, "GTX 1080", installer.TORCH), (12, "RTX 5070", installer.TORCH_NEW),
+                                 (0, "NVIDIA GeForce RTX 5090", installer.TORCH_NEW), (0, "NVIDIA GeForce RTX 4050 Laptop GPU", installer.TORCH),
+                                 (8, "NVIDIA RTX PRO 9999", installer.TORCH)):       # what the driver says comes before the name
+            self.card(cap, 600, name)
+            self.assertIs(self.it.torch(), torch, name)
+            self.assertIn(torch, self.it.need("caramel"))
+
+    def test_caramel_on_an_rtx_50(self):
+        self.addCleanup(installer.shutil.rmtree, engine.OUR_CARAMEL, True)
+        self.card(12, 580)
+        self.pretend("caramel")
+        self.assertEqual((self.it.error, self.ready, self.it.done), ("", ["caramel"], self.it.total))
+        self.assertFalse((installer.HOME / "downloads" / "torch-cu130.zip").exists())
+
+    def test_an_old_driver_is_told_before_the_download(self):
+        self.card(12, 572)
+        with mock.patch.object(self.it, "get") as get:
+            self.it.work(["caramel"])
+        self.assertIn("580 or later, this is 572", self.it.error)
+        get.assert_not_called()
+
+    def test_what_the_driver_says(self):
+        for out, want in (("8.6, 621.47\n", (8, 621)), ("8.6, 591.10\n12.0, 591.10\n", (12, 591)), ("", (0, 0)), ("[N/A], [N/A]\n", (0, 0))):
+            installer.generation.cache_clear()
+            with mock.patch.object(installer.subprocess, "run", return_value=mock.Mock(stdout=out)):
+                self.assertEqual(installer.generation(), want)
+        installer.generation.cache_clear()
+        with mock.patch.object(installer.subprocess, "run", side_effect=FileNotFoundError):
+            self.assertEqual(installer.generation(), (0, 0))
+        installer.generation.cache_clear()
 
     def test_pictures(self):
         self.addCleanup(installer.shutil.rmtree, installer.draw.HOME, True)

@@ -35,6 +35,9 @@ Measured on a laptop's RTX 3060 (6 GB), at 10 steps:
 | starting the server | 10-12 s | 16 s |
 | memory on the card | 2.9 GB | 3.5-3.9 GB |
 
+Other cards are untested. RTX 50 cards and newer get a newer build of PyTorch from Set up (CUDA 13, driver 580 or later),
+because the usual one has no code for them.
+
 To try it by hand, while the server runs: `curl.exe -X POST localhost:7861/speak -d "{\"text\":\"hi!\"}" -o hi.wav`
 
 ## In WSL instead

@@ -4,6 +4,7 @@ every file is checked against the SHA-256 written here before it's used. A downl
 stopped carries on where it was."""
 
 import errno
+import functools
 import hashlib
 import http.client
 import logging
@@ -58,6 +59,10 @@ CARAMEL = [(CARAMEL2 + n, n, size, sha) for n, size, sha in (
 # PyTorch is fetched here and unpacked into place, not by uv: that started 2.6 GB over after any hiccup.
 TORCH = ("https://download.pytorch.org/whl/cu126/torch-2.14.1%2Bcu126-cp312-cp312-win_amd64.whl", "torch.zip", 2602768778,
          "97e3bc87ea74367518b740d912a7f5259c25a3c8115bf5916abee1d53ff115a4")
+# The same for RTX 50 and newer, which the one above has no code for. Not for all: it dropped the GTX 10 and wants a newer driver.
+TORCH_NEW = ("https://download.pytorch.org/whl/cu130/torch-2.14.1%2Bcu130-cp312-cp312-win_amd64.whl", "torch-cu130.zip", 1990608063,
+             "0a09031e93632d14ef49553acd6211ece3ae9cdc0969a369b8c24e3cc4d15be9")
+NEW_CARD, NEW_DRIVER = 10, 580          # its "compute capability" from there on; the oldest driver CUDA 13 runs on
 TORCH_ROOM = 4300 << 20                 # unpacked, beside its zip
 TORCH_SKIP = re.compile(r"torch/(?:include|test|share)/|.*\.lib$")      # for building with it, not for running it
 CARAMEL_PACKAGES = ["safetensors==0.6.2", "tokenizers==0.22.2", "numpy==2.2.6", "scipy==1.15.3", "typing-extensions==4.16.0",
@@ -88,6 +93,19 @@ class Stopped(Exception):
 def nvidia():
     """An NVIDIA card with its driver: then llama.cpp's CUDA build, else the one for any card."""
     return (Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvcuda.dll").is_file()
+
+
+@functools.cache
+def generation():
+    """(the newest NVIDIA card's compute capability, its driver's version), whole numbers; 0 where the driver doesn't say.
+    Asked once: it can wake a sleeping card, and the window asks for the state all the time."""
+    try:
+        out = subprocess.run([str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "nvidia-smi.exe"),
+                              "--query-gpu=compute_cap,driver_version", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=10, creationflags=NO_WINDOW).stdout
+        return max(tuple(int(x.strip().split(".")[0]) for x in line.split(",")) for line in out.splitlines() if line.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0, 0
 
 
 def hardware():
@@ -287,12 +305,18 @@ class Installer:
     def llama(self):
         return CUDA if nvidia() else VULKAN
 
+    def torch(self):
+        """The PyTorch for that card."""
+        cap = generation()[0]
+        new = cap >= NEW_CARD if cap else re.search(r"RTX (PRO |50\d\d)", self.hw["card"])
+        return TORCH_NEW if new else TORCH
+
     def need(self, part, model=None):
         """What that part still has to download, as fetch() items."""
         if part == "voice":
             return [] if engine.kokoro() else [i for i in (UV, *VOICE)]
         if part == "caramel":
-            return [] if engine.caramel() else [UV, *CARAMEL, TORCH]
+            return [] if engine.caramel() else [UV, *CARAMEL, self.torch()]
         if part == "pictures":
             return ([] if draw.SD.is_file() else [SD_ZIP] + ([] if engine.libs() else CUDA[1:])) + [
                 i for i in PICTURES if not (draw.MODELS / i[1]).is_file()]
@@ -309,7 +333,7 @@ class Installer:
             items = self.need(p)
             zips = [i for i in items if i[1].endswith(".zip")]
             if p == "caramel" and items:
-                need += sum(left(i, engine.OUR_CARAMEL / "weights") for i in CARAMEL) + left(TORCH, HOME / "downloads") + TORCH_ROOM + PYTHON_ROOM
+                need += sum(left(i, engine.OUR_CARAMEL / "weights") for i in CARAMEL) + left(self.torch(), HOME / "downloads") + TORCH_ROOM + PYTHON_ROOM
                 continue
             rest = sum(left(i, {"voice": engine.OUR_KOKORO, "pictures": draw.MODELS}.get(p, engine.OUR_MODELS)) for i in items if i not in zips)
             # The zips are gone again before the model comes.
@@ -420,9 +444,13 @@ class Installer:
         self.python(engine.OUR_KOKORO, VOICE_PACKAGES, "import kokoro_onnx")
 
     def caramel(self):
+        build, driver = self.torch(), generation()[1]
+        if build is TORCH_NEW and 0 < driver < NEW_DRIVER:         # before 4 GB, not after
+            raise RuntimeError(f"Caramel needs a newer NVIDIA driver on this graphics card ({NEW_DRIVER} or later, this is {driver}). "
+                               "Update it and press the button again; until then Kokoro speaks")
         for i in CARAMEL:
             self.get(i, engine.OUR_CARAMEL / "weights", "Caramel, the voice")
-        z = self.get(TORCH, HOME / "downloads", "PyTorch, which runs Caramel")
+        z = self.get(build, HOME / "downloads", "PyTorch, which runs Caramel")
 
         def torch(site):
             with zipfile.ZipFile(z) as f:
@@ -437,7 +465,7 @@ class Installer:
         except RuntimeError as e:
             if "check" in str(e):
                 raise RuntimeError("Caramel doesn't start on this graphics card. Update NVIDIA's driver and press the button again; "
-                                   "if it stays like this, the card is too old for it, and Kokoro speaks") from e
+                                   "if it stays like this, Caramel doesn't work with this card yet, and Kokoro speaks") from e
             raise
         z.unlink(missing_ok=True)
 
