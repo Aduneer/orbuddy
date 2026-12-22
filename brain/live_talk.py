@@ -45,6 +45,7 @@ import hands  # noqa: E402  pressing an app's buttons
 import laptop  # noqa: E402  media keys, volume, apps, the lock screen
 import draw  # noqa: E402  pictures: Z-Image Turbo through sd-server
 import engine  # noqa: E402  where llama-server and the models are
+import tools  # noqa: E402  the calculator
 import plot  # noqa: E402  graphs: what to ask the model, reading its formula
 
 def model_file(name):
@@ -725,6 +726,8 @@ def plan(q):
             calls.append(("play_scene", {"name": named[0] if named else w[1]}))
         elif w[0] == "summary":
             calls.append(("show_summary", {}))
+        elif w[0] == "picture" and calls and w[1:] == "a cat on the moon".split() and not {"cat", "moon"} & said:
+            continue                   # the example itself, behind something else: "open the calculator" got a picture too
         elif w[0] == "picture" and len(w) > 1 and bb.CONFIG["drawing"]:
             calls.append(("draw_picture", {"what": q}))     # your words: the example got copied before
             drawer().warm()            # planned on a guess while you talk: loaded by the time you stop
@@ -869,6 +872,10 @@ def note_for(calls, q=""):
         past = memory.context(bb.CONFIG, q, with_facts=False)     # the facts are in the system prompt
         if past:
             out += "\n\n" + past
+    s = tools.sum_in(q) if q and not calls and bb.CONFIG["tool_calc"] == "on" else None
+    if s:                         # it said 3849 times pi is "approximately 12090.53" (2026-12-22)
+        out += (f"\n\n(You worked it out with your calculator: {s[0]} = {s[1]}. That's exact. Say this result, long decimals "
+                "cut to two places; don't work it out yourself.)")
     if q and AWAY[0]:
         what = shown(q)
         if what:

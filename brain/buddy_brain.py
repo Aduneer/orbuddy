@@ -1649,6 +1649,15 @@ def find_game():
 
 # ------------------------------------------------------------------ the buddy
 
+def born():
+    """When this copy of Buddy was put here. The window's browser remembers the welcome, and a new copy deserves its own."""
+    st = HERE.stat()
+    return str(int(getattr(st, "st_birthtime", st.st_ctime)))
+
+
+BORN = born()
+
+
 def buddy_login():
     """user:password for the camera, from ../buddy/secrets.h (the firmware's own
     login), or "buddy_login" in config.json. Never logged."""
@@ -5977,7 +5986,7 @@ class Settings:
         b = self.brain
         self.seen = time.monotonic()
         goto, self.goto = self.goto, None
-        return {"testing": b.testing.locked(), "buddy_login": bool(buddy_login()), "status": b.status, "goto": goto, "fresh": self.fresh, "color": state_color(b), "buddy_ok": b.buddy_ok, "on": b.on,
+        return {"testing": b.testing.locked(), "born": BORN, "buddy_login": bool(buddy_login()), "status": b.status, "goto": goto, "fresh": self.fresh, "color": state_color(b), "buddy_ok": b.buddy_ok, "on": b.on,
                 "voice_lost": getattr({"caramel": b.voice, "kokoro": b.kokoro}.get(speech_kind()), "lost", ""), "speak": b.speak, "loaded": b.loaded, "loading": b.warming,
                 "buddy_url": CONFIG["buddy"], "server": CONFIG["server"], "genius_model": CONFIG["genius_model"],
                 "llama_dir": CONFIG["llama_dir"], "models_dir": CONFIG["models_dir"],
@@ -6172,7 +6181,7 @@ class Settings:
             login = str(value or "").strip()
             if login and not re.fullmatch(r"[^:\s]+:.+", login):
                 raise ValueError("its name and its password")
-            if login and b.buddy.refuses(login):
+            if login and b.real and b.real.refuses(login):      # not b.buddy: that's the laptop until the buddy is found
                 raise ValueError("the buddy says that's not its password: it's UPDATE_PASS in the secrets.h it was built with")
             save_setting(key, login)
         elif key == "server":

@@ -456,9 +456,9 @@ let leaving = false;
 function leave(){ if(leaving) return; end(false) }                     // Skip and Esc: at once, no last words
 const guard = f => async (...a) => { const id = begin(); try{ if(await f(...a) === 'over') return; } catch(e){ if(!(e instanceof Gone)){ console.error(e); if(id === run) end(false) } } };
 const whole = guard(async () => {
-  const seen = store('met') === '1' && !S.config.welcomed; await awake();
+  const seen = store('met') === S.born && !S.config.welcomed; await awake();
   if(seen){ await say('again', {ex: 'happy', gap: 500}); B.ex = 'normal' } else await hello();
-  store('met', '1'); const going = await brain();
+  store('met', S.born); const going = await brain();
   if(!el.classList.contains('brain')){ side = 'below'; stage('dark') } else { stage('dark'); side = 'below'; await fly(wide()/2, tall()*.34, {r: 60, arc: 20}) }
   let way = 'tour'; if(!going){ await say('offer', {ask: 1, ex: 'curious'}); way = await choose([['tour', 'Show me around', 1], ['self', 'I\u2019ll figure it out']]) }
   B.ex = 'normal'; if(way === 'tour') await tour(); const f = await out(way !== 'tour'); end(f);

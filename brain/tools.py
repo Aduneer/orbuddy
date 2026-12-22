@@ -20,7 +20,7 @@ KEYS = ("tool_web", "tool_calc", "tool_files")
 # ---- the calculator
 
 _NUM = r"\d[\d,]*(?:\.\d+)?|\.\d+"
-_ASK = re.compile(r"\b(?:what(?:'s| is| are)|whats|how much (?:is|are)|calculate|compute|work out|solve|evaluate|add up|equals?)\b|=\s*\??\s*$", re.I)
+_ASK = re.compile(r"\b(?:what(?:'s| is| are)|whats|how much (?:is|are)|calculate|compute|work out|solve|evaluate|add up|equals?|use (?:the |your |a )?calculator)\b|=\s*\??\s*$", re.I)
 _VERB = re.compile(r"\b(?:calculate|compute|work out|evaluate|how much)\b", re.I)
 _WORDS = ((r"\b(?:multiplied by|times)\b|[×·]|(?<=\d)\s*x\s*(?=[\d(])", "*"), (r"\bdivided by\b|÷", "/"), (r"\bplus\b", "+"), (r"\bminus\b|−", "-"),
           (r"\bto the power of\b|\^", "**"), (r"\bsquared\b|²", "**2"), (r"\bcubed\b|³", "**3"),

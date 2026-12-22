@@ -373,7 +373,9 @@ class Bits(Case):
         self.assertFalse(bb.Genius(None).model().exists())
 
     def test_the_buddys_password_stays_out_of_the_log(self):
-        b = types.SimpleNamespace(notify=lambda: None, buddy=types.SimpleNamespace(refuses=lambda login: login.endswith("wrong")))
+        # Not found yet, so the laptop is the buddy: that one can't be asked (it was, and the password was lost).
+        b = types.SimpleNamespace(notify=lambda: None, buddy=bb.LocalBuddy.__new__(bb.LocalBuddy),
+                                  real=types.SimpleNamespace(refuses=lambda login: login.endswith("wrong")))
         s = types.SimpleNamespace(brain=b)
         with self.assertLogs("brain", "INFO") as said:
             bb.Settings.set(s, "buddy_login", "buddy:hush hush")
@@ -381,6 +383,27 @@ class Bits(Case):
         self.assertNotIn("hush", str(said.output))
         with self.assertRaisesRegex(ValueError, "not its password"):
             bb.Settings.set(s, "buddy_login", "buddy:wrong")
+        b.real = None                              # no address yet
+        bb.Settings.set(s, "buddy_login", "buddy:later")
+        self.assertEqual(bb.buddy_login(), "buddy:later")
+
+    def test_live_talk_calculates(self):
+        import live_talk as lt
+        said = lt.note_for([], "use the calculator 3849 * pi")
+        self.assertIn("3849 × pi = 12,091.99", said)
+        self.assertNotIn("calculator", lt.note_for([], "how was your day"))
+        bb.CONFIG["tool_calc"] = "off"
+        self.assertNotIn("12,091", lt.note_for([], "use the calculator 3849 * pi"))
+
+    def test_an_example_isnt_a_wish(self):
+        import live_talk as lt
+        bb.CONFIG.update(drawing=True, laptop=True)
+
+        def plan(q, out):
+            with mock.patch.object(lt, "post", return_value={"choices": [{"message": {"content": out}}]}), mock.patch.object(lt, "drawer"):
+                return [c[0] for c in lt.plan(q)]
+        self.assertEqual(plan("good job, now open the calculator and show me something interesting.", "open notepad; picture a cat on the moon"), ["open_app"])
+        self.assertEqual(plan("show me a picture of a fox", "picture a cat on the moon"), ["draw_picture"])
 
 
 if __name__ == "__main__":
