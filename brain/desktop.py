@@ -16,23 +16,42 @@ SCREEN_ASK = re.compile(
     r".{0,60}?\b(?:on|at|see|of|in|from) (?:my|the|this) (?:screen|window)\b"
     r"|\bwhat am i looking at\b|\bcan you see (?:my screen|this)\b"
     r"|^.{0,40}\bthis (?:error|window|page|graph|chart|code|dialog|popup|message)\b(?: mean| say| here| about| for me| please)*\W*$", re.I)
+# Something to be made of it, which goes back on the clipboard; else it's a question about it.
+MAKE = (r"make|turn|rewrite|reword|rephrase|translate|fix|correct|shorten|summari[sz]e|sum up|expand|"
+        r"format|convert|clean up|tidy|proofread|polish|improve|bullet|flash ?cards?|simplify|continue|reply to|"
+        r"answer to|write")
+CLIP_MAKE = re.compile(rf"\b(?:{MAKE})\b", re.I)
 # The clipboard is read only when you ask for what's on it (clip_ask): not for the word alone
 # ("what is a clipboard?"), a story ("i copied my homework"), or putting something there.
 CLIP_THAT = re.compile(r"\b(?:(?:what|the \w+(?: \w+)?|something|that) i(?:'ve| have)?(?: just)? copied|what did i (?:just )?copy|"
                        r"i(?:'ve| have)? (?:just )?copied (?:an?|some|something|this|the)\b|(?:my|the|this) copied \w+|"
-                       r"(?:on|in|from|of|at|with|use|using|read|show(?: me)?|check|see|paste|type|write|translate|explain|describe|"
-                       r"summari[sz]e|fix|correct|shorten|rewrite|does|is) (?:my|the|this) clipboard)\b", re.I)
+                       r"(?:on|in|from|of|at|use|using|read|show(?: me)?|check|see|paste|type|explain|describe|does|"
+                       rf"edit|change|{MAKE}) (?:my|the|this) clipboard)\b", re.I)
 CLIP_WANT = re.compile(r"\?|\b(?:what|whats|which|who|why|how|where|read|show|tell|see|look|check|explain|describe|use|using|paste|type|put|"
                        r"find|list|count|give|help|answer|compare|plan|solve|draft|say|says)\b", re.I)
 CLIP_NOT = re.compile(r"\b(?:what(?:'s| is| are|s) (?:an?|the|my) clipboard|where(?:'s| is|s) (?:my|the) clipboard|how (?:do|does|can|could|to|would|should)\b.*\bclipboard|"
-                      r"clipboard (?:history|manager|work|works|app|settings?|shortcut)|(?:clear|empty|wipe|delete|erase|reset)\b.{0,20}\bclipboard|"
-                      r"(?:don't|dont|do not|never|without|stop|not) (?:\w+ ){0,3}(?:my |the )?clipboard|"
+                      r"clipboard (?:history|manager|work|works|app|settings?|shortcut|private|safe|secure|empty|full)|"
+                      r"(?:clear|empty|wipe|delete|erase|reset)\b.{0,20}\bclipboard|clean(?: up| out)? (?:my|the) clipboard|"
                       r"(?:copy|put|save|add|place|store) (?:it|that|this|the \w+|your \w+|them)(?: \w+)? (?:to|onto|on|into|in) (?:my|the) clipboard)\b", re.I)
-# Something to be made of it, which goes back on the clipboard; else it's a question about it.
-CLIP_MAKE = re.compile(r"\b(?:make|turn|rewrite|reword|rephrase|translate|fix|correct|shorten|summari[sz]e|sum up|expand|"
-                       r"format|convert|clean up|tidy|proofread|polish|improve|bullet|flash ?cards?|simplify|continue|reply to|"
-                       r"answer to|write)\b", re.I)
+# Told not to look, or asked who can: no reason to look at the screen or the clipboard.
+_THEM = r"(?:clipboard|copied|copy|screen|window)\b"
+_LOOK = (r"(?:look|read|see|check|use|open|access|view|peek|touch|watch|show|send|share|save|store|paste|type|put|explain|describe|edit|change|tell|"
+         r"using|making|writing|describing|improving|translating|summari[sz]ing|sharing|saving|pasting|typing|changing|rewriting|rephrasing)")
+REFUSED = re.compile(r"\b(?:(?<!\bi )(?:don'?t|do not|never|can'?t|cannot)|i (?:don'?t|do not|never) (?:want|like|need)(?: you| u| it| apps| anyone)?(?: to)?|without|stop|"
+                     r"avoid|quit|shouldn'?t|mustn'?t|must not|should not|not allowed to|no need to)\b(?: \w+){0,2}? "
+                     rf"(?:{_LOOK}|{MAKE})(?:e?d|t?ing|ing)?\b[^,;.!?]{{0,40}}?\b{_THEM}"
+                     rf"|\b(?:without|not|ignore|forget|leave) (?:about |out )?(?:(?:my|the|this|what i(?:'ve| have)?(?: just)?|(?:the|that) \w+ i(?:'ve| have)?(?: just)?) ){_THEM}"
+                     rf"|\b(?:can|could|do|does|did|will|would|is|are|has|have|may)(?:n'?t)? (?!you\b|u\b|i\b|we\b)(?:\w+ ){{1,4}}?{_LOOK}(?:ing|s)?\b[^,;.!?]{{0,30}}?\b{_THEM}"
+                     rf"|\b(?:do|did|are|have|were) (?:you|u) (?:\w+ ){{0,2}}?{_LOOK}(?:ing)?\b[^,;.!?]{{0,30}}?\b{_THEM}"
+                     rf"|\b(?:who|which \w+|what) (?:can|could|has|have|is|else can) (?:\w+ )?{_LOOK}(?:ing)?\b[^,;.!?]{{0,30}}?\b{_THEM}"
+                     rf"|\bis it (?:\w+ )?(?:possible|safe|ok|okay|bad|allowed|legal)\b[^,;.!?]{{0,40}}?\b{_THEM}", re.I)
 LONG_EDGE = 1600
+
+
+def screen_ask(q):
+    """Does q ask to look at the screen?"""
+    q = q.replace("\u2019", "'")
+    return bool(SCREEN_ASK.search(q)) and not REFUSED.search(q)
 
 
 def clip_ask(q):
@@ -41,11 +60,11 @@ def clip_ask(q):
     if re.match(r"\W*with what i copied:", q, re.I):          # the chat's /copied
         return True
     that = CLIP_THAT.search(q)
-    if not that or CLIP_NOT.search(q):
+    if not that or CLIP_NOT.search(q) or REFUSED.search(q):
         return False
     rest = q[:that.start()] + " " + q[that.end():]
-    return bool(re.match(r"what did i|(?:read|show|check|see|paste|type|write|translate|explain|describe|summari|fix|correct|shorten|rewrite|use)",
-                         that[0], re.I) or not re.search(r"\w", rest) or CLIP_WANT.search(rest) or CLIP_MAKE.search(rest))
+    return bool(re.match(rf"what did i|(?:read|show|check|see|paste|type|explain|describe|use|edit|change|{MAKE})\b", that[0], re.I)
+                or not re.search(r"\w", rest) or CLIP_WANT.search(rest) or CLIP_MAKE.search(rest))
 
 
 OURS = {"Buddy", "buddy", "Live talk"}          # the app's own windows, by title: they're browser windows

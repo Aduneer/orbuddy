@@ -4286,7 +4286,7 @@ class Brain:
             f = tools.files_ask(CONFIG["folders"] if CONFIG["tool_files"] != "off" else [], q)
             if f:
                 return ("files", *f)
-        if CONFIG["screen"] and len(q) < 300 and desktop.SCREEN_ASK.search(q):
+        if CONFIG["screen"] and len(q) < 300 and desktop.screen_ask(q):
             return ("screen",)
         old = self.chat.last_plot(self.thread)
         if plot.CHAT_ASK.search(q):
@@ -6060,8 +6060,8 @@ class Settings:
             url = re.sub(r"/v1$", "", str(value or "").strip().rstrip("/"))
             if url and not re.match(r"^https?://[\w.-]+(:\d+)?(/[\w./-]*)?$", url):
                 raise ValueError("an address like http://127.0.0.1:11434")
-            if url != CONFIG["server"] and CONFIG["server_key"]:
-                save_setting("server_key", "")        # it was the old server's: the new one never gets to see it
+            if url != CONFIG["server"]:
+                save_setting("server_key", "")        # the old server's, also one only just written into the file
             save_setting("server", url)
             b.lms.port, b.lms.known, b.lms.no_effort, b.lms.used = None, {}, False, -1e9
             b.poke.set()

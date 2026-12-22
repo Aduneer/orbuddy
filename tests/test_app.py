@@ -132,6 +132,10 @@ class Window(Case):
         self.assertEqual(bb.CONFIG["server_key"], "k" * 9)
         self.it.set("server", "https://b.example")
         self.assertEqual((bb.CONFIG["server"], bb.CONFIG["server_key"]), ("https://b.example", ""))
+        # a key written into the file while Buddy runs, which it hasn't read yet
+        bb.CONFIG_FILE.write_text(json.dumps({"server": "https://b.example", "server_key": "k" * 9}), encoding="utf-8")
+        self.it.set("server", "https://c.example")
+        self.assertEqual(json.loads(bb.CONFIG_FILE.read_text(encoding="utf-8"))["server_key"], "")
 
     def test_only_the_page_may_change_things(self):
         self.assertEqual(self.post("/api/memory", {"add": "x y z"}, **{"X-Token": "guess"})[0], 403)
@@ -146,15 +150,28 @@ class Private(Case):
         for q in ("what's on my clipboard?", "summarise what I copied", "make what I copied politer", "with what I copied: plan my week",
                   "what does my clipboard say", "translate my clipboard", "I just copied an error, what does it mean?", "what did I just copy?",
                   "what do you think of the text I copied?", "can you explain the thing i copied", "write what I copied in Notepad",
-                  "read my clipboard", "fix the code I just copied", "turn what\u2019s on the clipboard into bullet points", "what i copied"):
+                  "read my clipboard", "proofread my clipboard", "Rephrase my clipboard", "make my clipboard more polite", "can you read my clipboard?",
+                  "I don't understand what I copied, explain it", "fix what I copied but don't change the tone", "why doesn't the code I copied work?",
+                  "can you see what I copied?", "i can't read what I copied, can you translate it?", "what does the error I copied mean, i can't find it", "fix the code I just copied", "turn what\u2019s on the clipboard into bullet points", "what i copied"):
             self.assertTrue(bb.desktop.clip_ask(q), q)
 
     def test_clipboard_not_for_the_word(self):
         for q in ("What is a clipboard?", "what's the clipboard", "how does the clipboard work?", "how do I clear my clipboard?",
                   "where is my clipboard", "tell me about clipboard history", "write a poem about a clipboard", "copy that to my clipboard",
                   "put the answer on the clipboard", "don't read my clipboard", "i copied my homework from a friend, what now?",
-                  "the essay I copied got me in trouble", "buy a clipboard", "is clipboard one word?", "can you see without the clipboard?"):
+                  "the essay I copied got me in trouble", "buy a clipboard", "Don't read what I copied", "Don\u2019t summarize what I copied", "do not use the text I copied", "please never look at what I copied",
+                  "Can other apps read my clipboard?", "do you read my clipboard?", "are you reading what I copied?", "which apps can see my clipboard?",
+                  "is it safe to have passwords on my clipboard?", "stop reading my clipboard", "I don't want you to read what I copied", "I don't like you reading my clipboard", "forget what I copied, tell me a joke",
+                  "plan my day without looking at what I copied", "write it without using what I copied", "don't make what I copied longer", "is my clipboard private?", "clean up my clipboard", "is clipboard one word?", "can you see without the clipboard?"):
             self.assertFalse(bb.desktop.clip_ask(q), q)
+
+    def test_screen(self):
+        for q in ("what's on my screen?", "can you see my screen?", "look at my screen and don't judge", "what does this error mean?",
+                  "I don't get this, what's on my screen?", "I can't see what's on my screen, help", "i don't see the button on my screen, where is it?", "explain the graph on my screen"):
+            self.assertTrue(bb.desktop.screen_ask(q), q)
+        for q in ("don't look at my screen", "never look at my screen", "do you look at my screen?", "can other apps look at my screen?",
+                  "stop looking at my screen", "I don't want you to look at my screen", "Don\u2019t tell anyone what's on my screen", "lock my screen"):
+            self.assertFalse(bb.desktop.screen_ask(q), q)
 
     def test_key_stays_with_its_server(self):
         lms = bb.Lms.__new__(bb.Lms)
