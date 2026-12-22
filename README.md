@@ -32,7 +32,7 @@ The models run on your own machine. No account, no subscription.
 - **Memory** as plain Markdown notes you can read, edit or delete.
 - **Discord:** message it from your phone, talk to it in a voice channel, let friends use it
   with limits, or have it message you first now and then.
-- **Stays out of the way:** it frees the graphics card when a game starts, and loads nothing
+- **Stays out of the way:** it frees the graphics card when a game starts (not during Live talk or a Discord call), and loads nothing
   until you need it.
 
 | | |
@@ -47,11 +47,11 @@ Everything is described in [`brain/README.md`](brain/README.md).
 ## The desk buddy (optional)
 
 A Seeed XIAO ESP32-S3 Sense with a tiny screen, a camera, a mic, a light and a buzzer in a small
-figure. It has a study timer, notices when you sit down, reacts to claps and head pats, and
+case of your choice. It has a study timer, notices when you sit down, reacts to claps and head pats, and
 its face talks along with the voice. It works alone too, without the laptop.
 
 - [`docs/BUDDY.md`](docs/BUDDY.md): what it does, the controls, building and flashing the firmware
-- [`docs/ASSEMBLY.md`](docs/ASSEMBLY.md): the parts, the pins and how it goes into a figure
+- [`docs/ASSEMBLY.md`](docs/ASSEMBLY.md): the parts, the pins and how it all goes into a case
 - [`docs/SOLDERING.md`](docs/SOLDERING.md): the soldering guide, step by step
 
 ## What you need
@@ -91,8 +91,9 @@ yet: other cards, or none, should work for the chat but are untested. If somethi
    icon on your desktop.
 4. Say hello. No icon? Look behind the **^** next to the clock, or click the glass orb at the bottom right of the screen.
 
-Got **LM Studio** or Bionic with a model already? Buddy finds it. It uses LM Studio while that's open, and runs the
-model itself when it isn't. Set up then only adds the voice.
+Got **LM Studio** or Bionic with a model already? Buddy finds it. It uses LM Studio while that's open. Closed, Buddy runs the
+model itself, if it finds llama.cpp: LM Studio usually brings a build of it for NVIDIA cards, or Set up gets one.
+Otherwise keep LM Studio open.
 
 It can already chat. The rest is optional, and what's missing is greyed out or says what it needs.
 The first time you talk to it instead of typing, it downloads its speech recognition (up to 0.6 GB), so that
@@ -181,11 +182,13 @@ you'd have to find yourself, and stay greyed out without them.
 - The models run on your computer, and what you say, type and show it stays there. What goes out:
   - **Downloads:** Python packages, voices, speech recognition and models, when you set them up.
   - **Web search,** only when you ask for one: the search words go to Wikipedia, or to your SearXNG and then the first
-    pages it finds are opened. Nothing else of the chat goes along. Switch it off or to "ask first" under **Tools**.
+    pages it finds are opened. After "look it up" the model makes those words from the last things you two said, so they
+    can hold a detail from there; the chat shows them. Switch it off or to "ask first" under **Tools**.
   - **Discord,** if you use it: your messages there, its answers and pictures, both sides of a voice call, and
     what it writes to you first. In a direct message to you, an answer can hold what it remembers about you.
   - **Another model server,** if you point it at one on another computer: your questions with everything
-    that goes along, such as attachments and what it remembers.
+    that goes along, such as attachments, what it remembers, and your screen or clipboard when you ask about them.
+    What you're still typing isn't sent.
   - **The ESP32** asks a time server for the time, and open-meteo.com for the weather if you give it a location.
 - The app's page is only reachable from your own computer.
 - With Memory on it keeps a diary and your chats as files (`Documents/Buddy`, `brain/chats`). With it
@@ -218,7 +221,8 @@ you'd have to find yourself, and stay greyed out without them.
 | [uv](https://github.com/astral-sh/uv), which fetches Python | Apache 2.0 or MIT |
 | [discord.py](https://github.com/Rapptz/discord.py), [davey](https://github.com/Snazzah/davey) | MIT |
 | [pystray](https://github.com/moses-palmer/pystray) | LGPL 3 |
-| [KaTeX](https://github.com/KaTeX/KaTeX) and its fonts, included in `brain/katex` | MIT |
+| [KaTeX](https://github.com/KaTeX/KaTeX), included in `brain/katex` | MIT |
+| KaTeX's fonts, included in `brain/katex/fonts` | SIL OFL 1.1 |
 | Adafruit [GFX](https://github.com/adafruit/Adafruit-GFX-Library) and [SSD1306](https://github.com/adafruit/Adafruit_SSD1306), [ArduinoJson](https://github.com/bblanchon/ArduinoJson) | BSD, MIT |
 | Weather data by [Open-Meteo](https://open-meteo.com) (its free service is for non-commercial use) | CC BY 4.0 |
 
@@ -228,4 +232,4 @@ Built with a lot of help from Claude.
 
 ## Licence
 
-[MIT](LICENSE). KaTeX keeps its own, in its folder.
+[MIT](LICENSE). KaTeX and its fonts keep their own, in [`brain/katex`](brain/katex).

@@ -84,7 +84,8 @@ answer lands in the chat it was asked in, even if you've opened another meanwhil
   answers about it. Only when you ask, never saved; needs a model that can see.
 - **What you copied**: "make what I copied politer", "summarise what I copied", `/copied`:
   the result is in the chat and back on your clipboard. A question about it leaves the
-  clipboard alone, and what a password manager puts there is never read.
+  clipboard alone. What's marked as private, as most password managers do with a password, isn't
+  read; a program that doesn't mark it can't be recognised.
 - **Typing for you**: "write a haiku about rain in Notepad", "open Obsidian and type my
   shopping list", then "now add bread there"; `/write`. It opens or brings up the app,
   starts a new note (Notepad, Obsidian) and pastes the text in, then puts your clipboard back.
@@ -278,7 +279,8 @@ recommendations: nothing is bundled, and a bigger card can run bigger and better
   model isn't installed are greyed out and say what they need.
 - **Another server**: **Model server** takes the address of anything that speaks the
   OpenAI API (Ollama `http://127.0.0.1:11434`, llama.cpp, vLLM); its models fill the list.
-  A key, if it wants one, goes in `config.json` as `server_key`. Your questions then go to
+  A key, if it wants one, goes in `config.json` as `server_key`. It's only sent to that server, and
+  forgotten when you change the address: put the new one in after that. Your questions then go to
   that address, so a server elsewhere means they leave this laptop.
 - **Genius**: any `.gguf` file; it runs with its experts in RAM, made for MoE models.
 - **Live talk**: any `.gguf` in LM Studio's folder or your own **Models folder** can be picked.
@@ -299,9 +301,9 @@ them, for example `{"gpu": "off"}` to keep the model off the graphics card:
 | `buddy` | `""` | the ESP32 buddy's address, like `http://192.168.1.50`; empty: no buddy, the laptop is it |
 | `model` | `google/gemma-4-e2b` | an LM Studio model key, from `lms ls`; `google/gemma-4-e4b` is the smarter, slower one |
 | `server` | `""` | another OpenAI-compatible server, like `http://127.0.0.1:11434`; empty: LM Studio/Bionic |
-| `server_key` | `""` | its key, if it wants one (only here, never shown or logged) |
+| `server_key` | `""` | its key, if it wants one (only here, never shown or logged; cleared when `server` is changed in the settings) |
 | `hat`, `snow` | `true`, `false` | from the 1st of December to the 6th of January: a Santa hat on the orb (`xmas.py`), and snow in the window (`snow.js`) |
-| `autocomplete` | `true` | finish your sentences in the chat |
+| `autocomplete` | `true` | finish your sentences in the chat; with a `server` on another computer only from what you've sent before, never by sending it a draft |
 | `gpu` | `auto` | `auto` (LM Studio splits it by free GPU memory), `off` (CPU only), `max`, or 0–1 |
 | `mode` | `normal` | who it is: a key of `MODES` (tray: Mode) |
 | `character` | Normal's | replaces Normal mode's personality description |

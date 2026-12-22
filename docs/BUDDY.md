@@ -138,7 +138,7 @@ fast makes it dizzy.
   and "done! 2/4" (fireworks when you hit the daily goal) → break with tips
   (stretch, water, look away) and an optional 4-4-4-4 box-breathing guide where the
   eyes grow and shrink → "again?". Breaks are 5 minutes; every 4th is 15.
-- **Too hot:** if the chip passes `CHIP_HOT_C` (75 °C) inside the closed head, it says
+- **Too hot:** if the chip passes `CHIP_HOT_C` (75 °C) inside the closed case, it says
   "too hot!" every 15 minutes, the light blinks red, and the dashboard shows a warning.
 - **Brightness:** the screen and the light follow the room through the photoresistor,
   dim with only the monitor on and full under the ceiling light (`bright N` fixes it).
@@ -364,11 +364,11 @@ rebuild the whole core (about 10 minutes on Windows), which is why docs live
 elsewhere; edits to existing files take a minute or two.
 
 **Over WiFi** (handy once it's closed up in the enclosure): `http://buddy.local/update`
-takes `build/buddy.ino.bin` (from the compile command above) in a browser, with the login from `secrets.h`. From a shell, curl needs
-the `Origin` header for the updater's CSRF check:
+takes `build/buddy.ino.bin` (from the compile command above) in a browser, with the login from `secrets.h`. From PowerShell, curl needs
+the `Origin` header for the updater's CSRF check. It asks for the password, so that doesn't end up in your history:
 
-```
-curl -u buddy:<pass> -H "Origin: http://buddy.local" -F "update=@build/buddy.ino.bin" http://buddy.local/update
+```powershell
+curl.exe -u buddy -H "Origin: http://buddy.local" -F "update=@build/buddy.ino.bin" http://buddy.local/update
 ```
 
 Stats live in NVS, so reflashing (by USB or WiFi) keeps them.
@@ -439,7 +439,7 @@ them; `lights.h` decides what it shows, last so it can read the buddy's state.
 ## Ideas not built yet
 
 - **Wake word.** "hey buddy" on its own mic, instead of holding the touch pad.
-- **A voice in the head.** A small speaker in the figure instead of the laptop's.
+- **A voice of its own.** A small speaker in the case instead of the laptop's.
   Caramel could also speak the idle remarks and greetings, not only answers.
 - A git hook for commit chomps.
 - The blobling creature replacing the eyes.

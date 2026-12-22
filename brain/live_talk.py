@@ -639,7 +639,7 @@ def who_ask(q):
 def write_text(a):
     """The text to type: your very words, its last answer, what you copied, or written now."""
     what = a["what"]
-    if bb.CONFIG["screen"] and bb.desktop.CLIP_ASK.search(a["q"]) and not bb.desktop.CLIP_MAKE.search(what):
+    if bb.CONFIG["screen"] and bb.desktop.clip_ask(a["q"]) and not bb.desktop.CLIP_MAKE.search(what):
         kind, got = bb.desktop.clip_read()
         return got if kind == "text" else ""
     text = laptop.literal(what)

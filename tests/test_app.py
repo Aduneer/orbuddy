@@ -125,10 +125,60 @@ class Window(Case):
         self.it.set("memory", False)
         self.assertEqual(self.brain.topics, [])
 
+    def test_new_server_new_key(self):
+        bb.CONFIG.update(server="https://a.example", server_key="k" * 9)
+        self.brain.lms, self.brain.poke = types.SimpleNamespace(), threading.Event()
+        self.it.set("server", "https://a.example/v1")
+        self.assertEqual(bb.CONFIG["server_key"], "k" * 9)
+        self.it.set("server", "https://b.example")
+        self.assertEqual((bb.CONFIG["server"], bb.CONFIG["server_key"]), ("https://b.example", ""))
+
     def test_only_the_page_may_change_things(self):
         self.assertEqual(self.post("/api/memory", {"add": "x y z"}, **{"X-Token": "guess"})[0], 403)
         self.assertEqual(self.post("/api/memory", {"add": "x y z"}, Host="evil.example")[0], 403)
         self.assertEqual(files(), [])
+
+
+class Private(Case):
+    """What may leave this computer, and when the clipboard is read."""
+
+    def test_clipboard_when_asked(self):
+        for q in ("what's on my clipboard?", "summarise what I copied", "make what I copied politer", "with what I copied: plan my week",
+                  "what does my clipboard say", "translate my clipboard", "I just copied an error, what does it mean?", "what did I just copy?",
+                  "what do you think of the text I copied?", "can you explain the thing i copied", "write what I copied in Notepad",
+                  "read my clipboard", "fix the code I just copied", "turn what\u2019s on the clipboard into bullet points", "what i copied"):
+            self.assertTrue(bb.desktop.clip_ask(q), q)
+
+    def test_clipboard_not_for_the_word(self):
+        for q in ("What is a clipboard?", "what's the clipboard", "how does the clipboard work?", "how do I clear my clipboard?",
+                  "where is my clipboard", "tell me about clipboard history", "write a poem about a clipboard", "copy that to my clipboard",
+                  "put the answer on the clipboard", "don't read my clipboard", "i copied my homework from a friend, what now?",
+                  "the essay I copied got me in trouble", "buy a clipboard", "is clipboard one word?", "can you see without the clipboard?"):
+            self.assertFalse(bb.desktop.clip_ask(q), q)
+
+    def test_key_stays_with_its_server(self):
+        lms = bb.Lms.__new__(bb.Lms)
+        bb.CONFIG.update(server="https://a.example", server_key="k" * 9)
+        self.assertEqual(lms._req("https://a.example", "/v1/models").unredirected_hdrs.get("Authorization"), "Bearer " + "k" * 9)
+        for other in ("http://127.0.0.1:18092", "https://a.example.evil.test", "https://b.example"):
+            r = lms._req(other, "/v1/models")
+            self.assertFalse(r.has_header("Authorization"), other)
+
+    def test_far_server(self):
+        for url, far in (("", False), ("http://127.0.0.1:11434", False), ("http://localhost:1234", False),
+                         ("http://192.168.1.5:8000", True), ("https://127.0.0.1.example", True), ("https://a.example/x", True)):
+            bb.CONFIG["server"] = url
+            self.assertEqual(bb.far_server(), far, url)
+
+    def test_drafts_stay_here(self):
+        lms = mock.Mock(**{"own.return_value": False, "loaded_ids.return_value": ["m"], "chat.return_value": {"content": "is the weather"}})
+        b = types.SimpleNamespace(loaded=True, busy=False, painting=False, history=[], lms=lms, chat=mock.Mock(**{"pending.return_value": False}))
+        bb.CONFIG.update(autocomplete=True, server="http://127.0.0.1:11434")
+        self.assertEqual(bb.Brain.complete(b, "tell me what"), "is the weather")
+        lms.chat.reset_mock()
+        bb.CONFIG["server"] = "https://a.example"
+        self.assertEqual(bb.Brain.complete(b, "tell me what"), "")
+        lms.chat.assert_not_called()
 
 
 class MemoryOff(Case):

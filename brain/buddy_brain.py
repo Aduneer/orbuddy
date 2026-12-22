@@ -258,6 +258,12 @@ class NoModel(NotRunning):
     """The app is open and has no model yet: its text is the whole answer."""
 
 
+def far_server():
+    """Is the model server you set on another computer?"""
+    host = urllib.parse.urlsplit(CONFIG["server"]).hostname or ""
+    return bool(host) and host != "localhost" and not re.fullmatch(r"127(?:\.\d+){3}", host)
+
+
 FETCHING = threading.Event()        # speech recognition is being downloaded (whisper)
 
 
@@ -355,9 +361,10 @@ class Lms:
 
     def _req(self, base, path, body=None):
         head = {"Content-Type": "application/json"}
-        if CONFIG["server"] and CONFIG["server_key"]:
-            head["Authorization"] = "Bearer " + CONFIG["server_key"]
-        return urllib.request.Request(base + path, json.dumps(body).encode() if body is not None else None, head)
+        r = urllib.request.Request(base + path, json.dumps(body).encode() if body is not None else None, head)
+        if CONFIG["server"] and CONFIG["server_key"] and base == CONFIG["server"]:
+            r.add_unredirected_header("Authorization", "Bearer " + CONFIG["server_key"])     # only to that server, wherever it points us
+        return r
 
     def _call(self, base, path, body=None, timeout=10):
         with urllib.request.urlopen(self._req(base, path, body), timeout=timeout) as r:
@@ -2086,7 +2093,7 @@ LONG_ASK = re.compile(
     r"compare|difference between|pros and cons)\b", re.I)
 
 
-# Escalating to the genius (idea 29): everyday answers stay on the quick model, a hard
+# Escalating to the genius: everyday answers stay on the quick model, a hard
 # question borrows the genius (6-18 s to start, then 7-18 s an answer). Regexes, not a
 # model call: a wrong "hard" costs ~30 s, so they're narrow, and asking always works.
 ESCALATE_NAMES = {"auto": ("Hard ones", "maths, code, \"explain why\", long questions, or when you ask it to think hard"),
@@ -3693,7 +3700,8 @@ class Brain:
         (never loads it for this). "" for nothing."""
         text = " ".join(text.split())[-300:]
         if (not CONFIG["autocomplete"] or len(text) < 8 or not self.loaded or self.busy or self.chat.pending()
-                or self.lms.own() or BORROWED.is_set() or self.painting):
+                or self.lms.own() or BORROWED.is_set() or self.painting
+                or far_server()):              # what you haven't sent stays on this computer
             return ""
         ids = self.lms.loaded_ids()
         if not ids:
@@ -3869,7 +3877,7 @@ class Brain:
         threading.Thread(target=work, name="drawing", daemon=True).start()
 
     def escalate(self, st, question):
-        """A hard question to the genius, from an everyday model (idea 29). The card
+        """A hard question to the genius, from an everyday model. The card
         can't hold both, nor the genius and Caramel: our model and the voices go, the
         genius starts (6-18 s), answers with its tools step and its thinking, and Kokoro
         says it from the CPU in the mode's own voice. The mode stays: it's the same buddy
@@ -4257,7 +4265,7 @@ class Brain:
 
     def extra(self, q):
         """What more than an answer q asks for: (which do_..., its arguments), or None."""
-        clip = CONFIG["screen"] and desktop.CLIP_ASK.search(q)
+        clip = CONFIG["screen"] and desktop.clip_ask(q)
         if CONFIG["laptop"]:
             app, at = self.typed_in
             w = laptop.write_ask(CONFIG, q, app if time.monotonic() - at < 900 else None)
@@ -6052,6 +6060,8 @@ class Settings:
             url = re.sub(r"/v1$", "", str(value or "").strip().rstrip("/"))
             if url and not re.match(r"^https?://[\w.-]+(:\d+)?(/[\w./-]*)?$", url):
                 raise ValueError("an address like http://127.0.0.1:11434")
+            if url != CONFIG["server"] and CONFIG["server_key"]:
+                save_setting("server_key", "")        # it was the old server's: the new one never gets to see it
             save_setting("server", url)
             b.lms.port, b.lms.known, b.lms.no_effort, b.lms.used = None, {}, False, -1e9
             b.poke.set()

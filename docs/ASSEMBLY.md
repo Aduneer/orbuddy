@@ -1,12 +1,13 @@
-# Building the buddy into a figure
+# Building the buddy into a case
 
-How to turn the breadboard into a finished desk buddy inside a small hollow figure or box.
-The one this was planned around is a toy with a cube head, 5.7 cm a side outside, made of
-hinged panels; a 3D-printed cube works as well. The measurements are for that size.
+How to turn the breadboard into a finished desk buddy. It can live in anything hollow that you
+can cut holes in: a 3D-printed case, a small box, a tin, a wooden cube, an old toy, a figure you like.
+Everything fits in a cube of about 5 cm a side inside, and the measurements here are for that
+size. With more room it only gets easier. This guide calls the front the face and the whole thing the case.
 
 **Breadboard first, solder once.** Decide the final parts now, try them on the
 breadboard with the firmware, then build one wiring harness. Fixing a joint inside a
-5 cm toy head is miserable; adding a part on a breadboard takes five minutes.
+5 cm case is miserable; adding a part on a breadboard takes five minutes.
 
 ## What goes in
 
@@ -16,7 +17,7 @@ breadboard with the firmware, then build one wiring harness. Fixing a joint insi
 | Screen | 0.91" OLED, 128×32, I2C, SSD1306, address 0x3C | the eyes |
 | Button and knob | a 4-leg push button; a 10 kΩ linear potentiometer (5 to 100 kΩ works too) | the base |
 | Sound | passive buzzer, PN2222, 1 kΩ, 100 Ω, 1N4007 | A chime when focus or a break ends, plus chirps for pets, claps and "hi!" |
-| Touch pad | a square of kitchen foil and one wire | Pat its head to pet it: a touch pad inside the top, sensed through the plastic |
+| Touch pad | a square of kitchen foil and one wire | Pat its head to pet it: a touch pad inside the top, sensed through the case (plastic, wood or card, not metal) |
 | Light | common-cathode RGB LED, 220 Ω, 2 × 100 Ω | A light you can see from across the room, and while the eyes are napping: red for focus, green for a break, a fade as the timer runs out, a blink when Claude needs you, a mood colour. One hole, any colour, and the firmware can fade it |
 | Light sensor | photoresistor and 100 kΩ | Reliable lights on/off, and later auto-brightness for the LED and screen. The camera adjusts its own exposure, so it reads every room as mid-grey and can't tell how bright it is |
 
@@ -26,7 +27,7 @@ are in most electronics starter kits.
 Left out, on purpose:
 
 - **The LiPo.** It stays on USB. A battery that is always charging, next to a warm
-  camera, inside a closed plastic toy is all risk and no benefit.
+  camera, inside a closed case is all risk and no benefit.
 - **The thermistor.** The ESP32-S3 has a temperature sensor built in; the firmware
   can log it.
 - **The active buzzer** (one harsh note), the 4N35 and the capacitors.
@@ -76,16 +77,17 @@ That leaves D6 free. It carries the boot log, so it suits an input, not a light.
    reads about 90% and only a monitor about 25%.
 5. Flash the firmware (see [`BUDDY.md`](BUDDY.md)), then check each part.
 
-## 2. Dry-fit the figure (no solder yet)
+## 2. Dry-fit the case (no solder yet)
 
-**The head is a shell of hinged panels.** They fold open,
-so the inside is hollow. Open yours once and look inside before planning anything. 5.7 cm is the
-outside, so expect about 5 cm inside, close to a printed cube with 46 mm
-inside, which held all of it.
+**Look inside first.** Open the case and measure the space before planning anything: walls, ribs and
+screw posts take some of it. A cube with 46 mm inside has held all of it. Tighter than that, leave
+out some of the add-ons, or let the light and the buzzer sit somewhere else, like a base or a body.
 
-**Keep it shut.** Wires and a hinge that keeps folding don't mix. Glue every
-hinge except one back panel, which stays your service door, held shut with a magnet,
-tape or a dab of Blu-Tack.
+**Keep one way in.** Make one side, best the back, a service door: held shut with a screw, a magnet,
+tape or a dab of Blu-Tack. Fix every other part that moves, since wires and hinges don't mix.
+
+**Metal** blocks WiFi and the touch pad. In a tin, put the antenna and the pad behind a part that isn't metal, and keep
+bare joints off the walls.
 
 **The camera and the screen go on the same face.** The
 buddy needs to look at you.
@@ -93,33 +95,32 @@ buddy needs to look at you.
 | Where | What | Hole |
 |---|---|---|
 | Face, eye line | OLED behind one window across the middle of the eye line | 24 × 8 mm window. The glass is 26 × 11.4 mm, the board 38 × 12 mm |
-| Face, forehead | camera lens, centred above the eyes; the XIAO stands upright behind it | Ø 8.5 mm, fits its barrel |
+| Face, forehead | camera lens, centred above the screen; the XIAO stands upright behind it | Ø 8.5 mm, fits its barrel |
 | Right side | knob, with the button next to it (thumb side) | Ø 7.5 mm for the shaft; about 6 mm for the button's plunger or cap |
 | Top, inside | foil touch pad, taped to the inner wall | none |
 | Top or face | photoresistor, its head just behind or through the hole, facing the room light | Ø 5 mm |
 | Back, low | USB-C cable out | about 13 × 8 mm slot for the plug |
 | Top-back, bottom | air: the camera runs warm | 4 to 6 × Ø 3 mm |
 | Back or bottom | buzzer behind a few small holes | 3 to 5 × Ø 2 mm |
-| Face below the eyes, a side, or the body | RGB LED, poking through or glowing behind | Ø 5 mm. |
+| Face below the screen, or a side | RGB LED, poking through or glowing behind | Ø 5 mm. |
 | Inside wall | the flat WiFi antenna, taped flat, away from the OLED | none |
 
-**If the figure has painted eyes**, the screen is smaller: the OLED's lit area is
-2.2 × 0.6 cm. Centre the window between them and black out what's left with a marker, so
-it doesn't have four eyes. A strip of purple lighting gel or cellophane over the window turns a white
-OLED's eyes purple.
+**The screen is its eyes**, and small: the lit area is 2.2 × 0.6 cm. If your case already has a face,
+put the window where its eyes are and cover what's left of them, so it doesn't have four.
+A strip of coloured lighting gel or cellophane over the window gives a white OLED's eyes that colour.
 
 **Get a right-angle (90°) USB-C cable.** With the XIAO standing upright behind the
 forehead, its socket points up, down or sideways. A straight plug needs about 3 cm of space
 beyond the socket; an angled one turns the cable straight out the back.
 
 Tape the parts in place with masking tape or Blu-Tack and mark every hole with a
-pen. Check the lens can see out, and that the head closes. **Then measure the wire
+pen. Check the lens can see out, and that the case closes. **Then measure the wire
 lengths** from each part to its XIAO pin and add 2 cm.
 
 **Cutting:** drill small pilot holes and widen them with a knife or file. For the
 window, drill the four corners, cut between them, and file to the line. The Dremel works
-too, at low speed: fast, it melts the plastic instead of cutting it. **Don't melt
-holes with the soldering iron**: toy plastic is often PVC, which gives off toxic fumes
+too, at low speed: fast, it melts plastic instead of cutting it. **Don't melt
+holes with the soldering iron**: some plastic, above all in toys, is PVC, which gives off toxic fumes
 when melted.
 
 ## 3. Solder the harness
@@ -150,7 +151,7 @@ that, cut the plug housings off and solder straight onto the header pins.
 11. **With a multimeter, before power:** no continuity between 5V and GND, or between
     3V3 and GND. A beep there means a short.
 
-## 4. Bench test, outside the head
+## 4. Bench test, outside the case
 
 Plug everything onto the XIAO and power it on the desk. Go through every part: eyes,
 knob, button, chime, head pat, every colour of the light, light sensor, camera, WiFi. Then let it run 30 minutes
@@ -163,10 +164,10 @@ access once it's glued.
 2. XIAO stack with the lens centred in its hole, hot glue on the board edges.
 3. Knob and button into the side holes; a dab of hot glue on each body.
 4. Foil pad on the inside of the top, buzzer behind its holes, antenna flat on a wall.
-   RGB LED into its hole from inside, held with hot glue. The kit's LED is clear, so a
+   RGB LED into its hole from inside, held with hot glue. A kit's LED is usually clear, so a
    blob of glue over its tip (or a light sanding) blends the three colours into one.
 5. USB cable in, with **strain relief**: a cable tie or a blob of hot glue inside the
-   head, so a tug on the cable can't pull on the socket.
+   case, so a tug on the cable can't pull on the socket.
 6. Close it up.
 
 ## 6. Tune in place
@@ -183,7 +184,7 @@ Soldering iron with a fine tip, 0.6 to 0.8 mm rosin-core solder, flush cutters, 
 strippers, **heat-shrink tubing in 2 to 4 mm (rarely in a starter kit)**, a hot glue gun, a
 hobby knife, a hand drill or pin vise (2, 3, 5, 7 mm bits) or the Dremel, small files, a multimeter,
 masking tape and a marker. Nice to have: Kapton tape to insulate the back of the board,
-thin 26 to 28 AWG silicone wire (neater than jumpers), and purple gel for the
+thin 26 to 28 AWG silicone wire (neater than jumpers), and coloured gel for the
 eyes.
 
 Solder somewhere ventilated, cut away from your fingers, and let hot glue cool before

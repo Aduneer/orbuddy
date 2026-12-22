@@ -68,7 +68,7 @@
 // depends on how the camera ends up mounted in the enclosure.
 #define CAM_MIRROR_X 1
 #define CAM_FLIP_Y   0
-// The board sits upside down in the figure's head, under the screen. The
+// The board sits upside down in the case, under the screen. The
 // picture is turned the right way up in software before anything looks at it,
 // so the eyes, the motion grid and the dashboard view all stay as they were.
 #define CAM_ROTATE_180 1

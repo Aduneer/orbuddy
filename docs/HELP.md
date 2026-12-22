@@ -85,7 +85,7 @@ To be safe, copy `brain\config.json`, `brain\personalities.json`, `brain\chats` 
 |---|---|
 | `brain\.venv` | Buddy's Python packages |
 | `C:\Users\you\.buddy` | what Set up downloaded: llama.cpp, models, Kokoro, Python; and pictures' models, if you put them there |
-| `C:\Users\you\.cache\huggingface\hub` | speech recognition: the folders that start with `models--Systran`. Other AI programs keep things here too |
+| `C:\Users\you\.cache\huggingface\hub` | speech recognition: `models--Systran--faster-whisper-small`, `-base.en` and `-tiny.en` (`-base` or `-medium` if you picked that one). Other AI programs keep things here too, sometimes the same models |
 | WSL: `~/kokoro`, `~/caramel-2` | the voices from `voice/`, if you installed them |
 
 ## Removing Buddy
@@ -96,7 +96,7 @@ There's no uninstaller, because nothing went into Windows itself.
 2. Delete the `Buddy` folder. Your chats and settings are in there: keep `brain\chats` if you want them.
 3. Delete `.buddy` in your user folder (type `%USERPROFILE%` into Explorer's address bar to get there).
 4. Delete `Documents\Buddy` in your user folder, unless you want to keep the notes and pictures.
-5. If they're there: the `Buddy` shortcut on the desktop and in `shell:startup`, the `models--Systran…` folders, and the two folders in WSL.
+5. If they're there: the `Buddy` shortcut on the desktop and in `shell:startup`, the speech recognition folders named above (keep them if another program uses Whisper: it would only have to download them again), and the two folders in WSL.
 6. Used Discord? Delete the bot on Discord's developer page, too.
 
 LM Studio and its models are left as they were. If you only want the space back, `.buddy` is most of it: Set up gets it all again.

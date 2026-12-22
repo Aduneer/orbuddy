@@ -32,7 +32,7 @@ Decide that during the dry fit, not now.
 - [ ] Iron hot (about 330 °C), damp sponge or brass wool, solder, flush cutters, wire
   strippers, **heat-shrink** (2–4 mm), tape and a pen for labels, multimeter.
 - [ ] **Dry fit first** ([ASSEMBLY.md](ASSEMBLY.md) step 2). Tape the parts where they
-  will sit in the head and measure each one's distance to the XIAO, plus 3 cm. The plug
+  will sit in the case and measure each one's distance to the XIAO, plus 3 cm. The plug
   end can't be trimmed later, so the lengths are set here.
 - [ ] Cut the plug wires (female halves) to those lengths: 13 for the XIAO pins, plus
   the short leads from parts to the bus bars.
@@ -199,5 +199,5 @@ leads and joints.
 
 ## Then
 
-Mount everything in your figure and close it up ([ASSEMBLY.md](ASSEMBLY.md) step 5),
+Mount everything in your case and close it up ([ASSEMBLY.md](ASSEMBLY.md) step 5),
 then tune in place (step 6).
