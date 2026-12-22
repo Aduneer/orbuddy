@@ -11,7 +11,7 @@ CONFIG = {"llama_dir": "", "models_dir": ""}      # the brain puts its own here
 BACKENDS = Path.home() / ".lmstudio" / "extensions" / "backends"
 LM_MODELS = Path.home() / ".lmstudio" / "models"
 BUDDY = Path.home() / ".buddy"
-OUR_LLAMA, OUR_MODELS, OUR_KOKORO = BUDDY / "llama", BUDDY / "models", BUDDY / "kokoro"
+OUR_LLAMA, OUR_MODELS, OUR_KOKORO, OUR_CARAMEL = BUDDY / "llama", BUDDY / "models", BUDDY / "kokoro", BUDDY / "caramel"
 KOKORO_OK = "ready.txt"       # written once the voice is all in
 EXE = "llama-server.exe"
 CUDA = "cublas64_12.dll"      # Whisper on the card needs CUDA 12's, whatever llama.cpp was built with
@@ -68,8 +68,17 @@ def find(name):
 
 def kokoro():
     """The Python of the Kokoro that Set up put on Windows itself; None: it's in WSL, or nowhere."""
-    exe = OUR_KOKORO / ".venv" / "Scripts" / "python.exe"
-    return exe if exe.is_file() and (OUR_KOKORO / KOKORO_OK).is_file() else None
+    return voice_python(OUR_KOKORO)
+
+
+def caramel():
+    """The same for Caramel."""
+    return voice_python(OUR_CARAMEL)
+
+
+def voice_python(folder):
+    exe = folder / ".venv" / "Scripts" / "python.exe"
+    return exe if exe.is_file() and (folder / KOKORO_OK).is_file() else None
 
 
 def folder_ok(key, value):

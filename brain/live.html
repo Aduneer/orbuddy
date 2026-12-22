@@ -666,7 +666,7 @@ function showCtrl(c) {
     b.classList.toggle('on', b.dataset.v === c.voice); b.classList.toggle('wait', b.dataset.v === c.switching);
     if (b.dataset.v === 'caramel') {
       b.disabled = !c.caramel_ok;
-      b.title = c.caramel_ok ? '' : "Caramel doesn't fit on the graphics card beside " + c.model;
+      b.title = c.caramel_why || '';
     }
   });
   setState(state);

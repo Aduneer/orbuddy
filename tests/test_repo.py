@@ -157,5 +157,46 @@ class Start(unittest.TestCase):
         self.assertIn(installer.UV[3].encode(), self.cmd)
 
 
+class OtherFiles(unittest.TestCase):
+    """What one file uses of another is there. Something moved to laptop.py broke live talk's typing,
+    and only said so once somebody asked for a poem in Notepad."""
+
+    @staticmethod
+    def names(tree):
+        """Everything a module has: also what's set inside an if, a try or a function's `global`."""
+        out = set()
+
+        def walk(node, top):
+            for n in ast.iter_child_nodes(node):
+                if isinstance(n, (ast.FunctionDef, ast.ClassDef)):
+                    if top:
+                        out.add(n.name)
+                    walk(n, False)
+                    continue
+                if isinstance(n, ast.Global):
+                    out.update(n.names)
+                if top and isinstance(n, (ast.Import, ast.ImportFrom)):
+                    out.update((a.asname or a.name).split(".")[0] for a in n.names)
+                if top and isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                    out.add(n.id)
+                walk(n, top)
+        walk(tree, True)
+        return out
+
+    def test_theyre_there(self):
+        trees = {f.stem: ast.parse(f.read_text(encoding="utf-8")) for f in (REPO / "brain").glob("*.py")}
+        there = {k: self.names(t) for k, t in trees.items()}
+        gone = set()
+        for file, tree in trees.items():
+            called = {a.asname or a.name: a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name in trees}
+            own = {a.arg for n in ast.walk(tree) if isinstance(n, ast.arguments) for a in n.args + n.kwonlyargs}
+            own |= {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in called and n.value.id not in own:
+                    if n.attr not in there[called[n.value.id]] and not n.attr.startswith("__"):
+                        gone.add(f"{file}.py:{n.lineno} {n.value.id}.{n.attr}")
+        self.assertEqual(gone, set())
+
+
 if __name__ == "__main__":
     unittest.main()

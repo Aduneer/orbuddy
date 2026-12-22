@@ -84,9 +84,9 @@ To be safe, copy `brain\config.json`, `brain\personalities.json`, `brain\chats` 
 | Where | What |
 |---|---|
 | `brain\.venv` | Buddy's Python packages |
-| `C:\Users\you\.buddy` | what Set up downloaded: llama.cpp, models, Kokoro, Python; and pictures' models, if you put them there |
+| `C:\Users\you\.buddy` | what Set up downloaded: llama.cpp, models, the voices and their Python, the pictures' engine and models |
 | `C:\Users\you\.cache\huggingface\hub` | speech recognition: `models--Systran--faster-whisper-small`, `-base.en` and `-tiny.en` (`-base` or `-medium` if you picked that one). Other AI programs keep things here too, sometimes the same models |
-| WSL: `~/kokoro`, `~/caramel-2` | the voices from `voice/`, if you installed them |
+| WSL: `~/kokoro`, `~/caramel-2` | the voices from `voice/`, if you installed them there |
 
 ## Removing Buddy
 

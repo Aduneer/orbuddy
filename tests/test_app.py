@@ -270,5 +270,118 @@ class CleanPC(Case):
             self.assertIn("NVIDIA", bb.live_lacks("lewis"))
 
 
+class Voices(Case):
+    """Balanced said it spoke with Caramel, and a Windows robot did: Caramel wasn't installed."""
+
+    def here(self, *kinds):
+        p = mock.patch.object(bb, "in_wsl", lambda folder, ask=True: any(bb.CONFIG[k] == folder for k in kinds))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def brain(self):
+        b = types.SimpleNamespace(testing=threading.Lock(), lms=types.SimpleNamespace(known={}), said=[], notify=lambda: None, status="", refresh_menu=None)
+        b.choose = lambda k, v: (b.said.append((k, v)), bb.CONFIG.__setitem__(k, v))
+        return b
+
+    def made_of(self, name):
+        return bb.Settings.made_of(types.SimpleNamespace(missing=lambda m: ""), name)
+
+    def test_presets_speak_with_what_is_here(self):
+        robot = bb.CONFIG["voice"]
+        self.here()
+        bb.Brain.choose_preset(self.brain(), "balanced")
+        self.assertEqual((bb.CONFIG["voice"], bb.preset_now()), (robot, "balanced"))
+        self.assertIn("a Windows voice until you add Caramel", self.made_of("balanced"))
+        self.here("kokoro")
+        bb.CONFIG["voice"] = ""
+        bb.Brain.choose_preset(self.brain(), "balanced")
+        self.assertEqual((bb.CONFIG["voice"], bb.preset_now()), ("af_heart", "balanced"))
+        self.assertIn("Kokoro until you add Caramel under Set up", self.made_of("balanced"))
+        self.here("kokoro", "caramel")
+        bb.Brain.choose_preset(self.brain(), "balanced")
+        self.assertEqual((bb.CONFIG["voice"], bb.preset_now()), ("caramel-2-female", "balanced"))
+        self.assertNotIn("Set up", self.made_of("balanced"))
+
+    def test_a_voice_that_isnt_here_cant_be_picked(self):
+        self.here("kokoro")
+        b = self.brain()
+        s = types.SimpleNamespace(brain=b)
+        for k, v in (("voice", "caramel-2-male"), ("live_voice", "caramel")):
+            with self.assertRaisesRegex(ValueError, "Caramel isn't here yet"):
+                bb.Settings.set(s, k, v)
+        bb.Settings.set(s, "voice", "bm_lewis")
+        self.assertEqual(b.said, [("voice", "bm_lewis")])
+
+    def test_kokoro_stands_in(self):
+        said = []
+        with mock.patch.object(bb, "Lms"):
+            b = bb.Brain()
+        b.voice.start = lambda: None
+        b.voice.wait_ready = lambda timeout=0: False
+        b.kokoro.say_all = lambda texts, *a: said.append(texts)
+        self.here("kokoro")
+        b.voice.say("hello")
+        self.assertEqual(said, [["hello"]])
+        self.assertIn("Kokoro speaks for it", b.voice.lost)
+        self.assertIs(b.kokoro.standin, b.robot)
+
+    def test_testing_it_once_at_a_time(self):
+        b, go, n = self.brain(), threading.Event(), []
+        b.say_test = lambda: (n.append(1), go.wait(5))
+        first = threading.Thread(target=bb.Brain.test_voice, args=(b,))
+        first.start()
+        for _ in range(500):
+            if n:
+                break
+            threading.Event().wait(0.01)
+        for _ in range(4):
+            bb.Brain.test_voice(b)
+        go.set()
+        first.join()
+        self.assertEqual(len(n), 1)
+        self.assertFalse(b.testing.locked())
+
+    def test_live_talk_says_it_before_you_press(self):
+        self.here("kokoro")
+        t = bb.LiveTalk(types.SimpleNamespace())
+        with mock.patch.object(bb, "live_args", return_value=["--voice", "caramel"]), mock.patch.object(engine, "llama", return_value=Path("x")), \
+                mock.patch.object(engine, "libs", return_value=Path("x")):
+            self.assertIn("Caramel, which isn't here yet", t.state()["lacks"])
+            self.assertIn("or pick Kokoro", t.state()["lacks"])
+            t.lacked = (None, 0, "")
+            self.here("kokoro", "caramel")
+            self.assertEqual(t.state()["lacks"], "")
+
+
+class Bits(Case):
+    def test_live_talk_writes_into_notepad(self):
+        import live_talk as lt
+        asked = []
+        said = iter(["a poem", "Rain on the window,\n*wiggles* tea is getting cold."])
+
+        def post(path, body, timeout=0):
+            asked.append(body["messages"])
+            return {"choices": [{"message": {"content": next(said)}}]}
+        with mock.patch.object(lt, "post", post):
+            text = lt.write_text({"what": "a poem", "q": "write a poem in notepad"})
+        self.assertEqual(text, "Rain on the window,\ntea is getting cold.")      # the echo of the request wasn't taken
+        self.assertIn("straight into their document", asked[0][0]["content"])
+
+    def test_no_genius_until_you_pick_one(self):
+        self.assertEqual(bb.CONFIG["genius_model"], "")
+        self.assertEqual(bb.model_name(bb.GENIUS), "Genius")
+        self.assertFalse(bb.Genius(None).model().exists())
+
+    def test_the_buddys_password_stays_out_of_the_log(self):
+        b = types.SimpleNamespace(notify=lambda: None, buddy=types.SimpleNamespace(refuses=lambda login: login.endswith("wrong")))
+        s = types.SimpleNamespace(brain=b)
+        with self.assertLogs("brain", "INFO") as said:
+            bb.Settings.set(s, "buddy_login", "buddy:hush hush")
+        self.assertEqual(bb.buddy_login(), "buddy:hush hush")
+        self.assertNotIn("hush", str(said.output))
+        with self.assertRaisesRegex(ValueError, "not its password"):
+            bb.Settings.set(s, "buddy_login", "buddy:wrong")
+
+
 if __name__ == "__main__":
     unittest.main()

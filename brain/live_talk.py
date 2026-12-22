@@ -154,7 +154,7 @@ GUESS_RULE = ('The user is still speaking. What they have said so far: "{heard}"
 
 T0 = time.monotonic()
 
-CTRL = {"voice": "caramel", "mute": False, "mic": True, "switching": "", "model": "", "caramel_ok": True,
+CTRL = {"voice": "caramel", "mute": False, "mic": True, "switching": "", "model": "", "caramel_ok": True, "caramel_why": "",
         "who": "winston", "kokoro_name": "Lewis",
         "whos": [[k, bb.mode_title(k)] for k in WHO]}
 MODEL_NAME = {"e2b": "Gemma 4 E2B", "e4b": "Gemma 4 E4B", "e2b-u": "Gemma 4 E2B uncensored"}
@@ -648,11 +648,17 @@ def write_text(a):
     if text:
         return text
     before = "".join(f"Earlier they said: {x}\nYou answered: {y}\n" for x, y in HISTORY[-2:])
-    d = post("/v1/chat/completions", {"messages": [{"role": "system", "content": bb.COMPOSE},
-                                                   {"role": "user", "content": f"{before}Write this for them: {what}"}],
-                                      "max_tokens": 900, "temperature": 0.7,
-                                      "chat_template_kwargs": {"enable_thinking": False}}, timeout=90)
-    return (d["choices"][0]["message"].get("content") or "").strip()
+    who = f"{bb.body_now()}\n{bb.MODES[CTRL['who']]['who']}" if re.search(r"\byou(?:r|rs)?\b", what, re.I) else ""
+    for heat in (0.7, 1.0):
+        d = post("/v1/chat/completions", {"messages": [{"role": "system", "content": laptop.COMPOSE.format(who=who)},
+                                                       {"role": "user", "content": laptop.compose_ask(what, before)}],
+                                          "max_tokens": 900, "temperature": heat,
+                                          "chat_template_kwargs": {"enable_thinking": False}}, timeout=90)
+        text = laptop.only_text(d["choices"][0]["message"].get("content") or "")
+        if not laptop.only_echoed(what, text):
+            return text
+        before = ""
+    return ""
 
 
 def plan(q):
@@ -2389,7 +2395,10 @@ def main():
     # E4B and Whisper take 4.6 of the card's 6 GB; Caramel needs 3.9 more: picking it
     # restarts llama-server with E2B (switch_voice), which only works on our own server.
     LLM[0] = args.llm
-    CTRL["caramel_ok"] = args.llm != "e4b" or llama is not None and MODELS["e2b"][0].exists()
+    if not bb.has_voice("caramel", ask=True):
+        CTRL["caramel_ok"], CTRL["caramel_why"] = False, "Caramel isn't here yet: Set up in the settings gets it"
+    elif args.llm == "e4b" and (llama is None or not MODELS["e2b"][0].exists()):
+        CTRL["caramel_ok"], CTRL["caramel_why"] = False, "Caramel doesn't fit on the graphics card beside " + CTRL["model"]
     if args.voice == "caramel" and args.llm == "e4b":
         raise SystemExit("Caramel doesn't fit on the card beside E4B: add --llm e2b")
     SURE[0] = args.sure

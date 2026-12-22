@@ -11,7 +11,7 @@ XIAO ESP32-S3 Sense in a small figure, meant to stay plugged in.
 |---|---|
 | [`buddy/`](../buddy/) | the firmware (an Arduino sketch: code only, see "Layout") |
 | [`brain/`](../brain/README.md) | the laptop side: a tray program that runs the LLM |
-| [`voice/`](../voice/README.md) | its voice: Caramel-2 in WSL on the laptop's GPU |
+| [`voice/`](../voice/README.md) | its voices: Caramel-2 on the graphics card, Kokoro on the processor |
 | [`dashboard/`](../dashboard/) | the dashboard page's source, a preview with fake data, and the script that puts it into the firmware |
 | `docs/` | [`ASSEMBLY.md`](ASSEMBLY.md), the parts and the full pin table ([`wiring.svg`](wiring.svg)); [`SOLDERING.md`](SOLDERING.md), the step-by-step soldering guide ([`soldering.svg`](soldering.svg)) |
 
@@ -43,7 +43,7 @@ Sprocket the tiny alien mechanic, Winston the butler, a drill-sergeant Coach, a 
 Mad genius or an Unhinged foul-mouthed gremlin, each with its own voice; say "switch to sprocket mode" to it to switch. The presets **Smart**,
 **Balanced** (the default) and **Fast** pick how clever and quick it is; **Unhinged** is
 Balanced with an uncensored E2B and the Unhinged mode, so it swears; **Genius** swaps in a
-much bigger uncensored model (Qwen4 35B-A3B) that thinks before it answers, 10-20 s an answer.
+much bigger model of your own that thinks before it answers, 10-20 s an answer.
 
 **Talking face:** while the laptop speaks, the buddy shows its face instead of the
 answer's text (that's in the chat): its eyes open and bob with the voice, a small

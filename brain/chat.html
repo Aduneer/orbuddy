@@ -446,7 +446,7 @@ let hasCam = false, stream = null, camQ = '';
 if(navigator.mediaDevices) navigator.mediaDevices.enumerateDevices().then(d => { hasCam = d.some(x => x.kind === 'videoinput'); draw() }).catch(() => {});
 async function photo(q){
   if(C.camera){ ask({text: q || 'What is this?', look: true}); return }
-  if(!hasCam){ err('no camera found: attach a picture instead'); return }
+  if(!hasCam){ err(C.buddy ? 'your buddy has a camera, but I need its password first: Settings, General, Buddy\u2019s password' : 'no camera found: attach a picture instead'); return }
   camQ = q || '';
   try{ stream = await navigator.mediaDevices.getUserMedia({video: {width: 1280}}); $('vid').srcObject = stream; $('camo').classList.add('on') }
   catch(e){ err('the camera didn\u2019t open: ' + e.message) }

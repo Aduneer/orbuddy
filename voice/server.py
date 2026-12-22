@@ -1,7 +1,7 @@
-"""The buddy's voice: Caramel-2 behind a tiny HTTP server, in WSL on the GPU.
+"""The buddy's voice: Caramel-2 behind a tiny HTTP server, on the graphics card.
 
-The brain (../brain/buddy_brain.py) starts this when it has something to say,
-through wsl.exe, and plays what comes back on the laptop's speakers:
+The brain (../brain/buddy_brain.py) starts this when it has something to say, and
+plays what comes back on the laptop's speakers:
 
   POST /speak   {"text": "...", "style": "normal", "voice": "caramel-2-female"}
                 -> 48 kHz mono WAV
@@ -11,7 +11,10 @@ through wsl.exe, and plays what comes back on the laptop's speakers:
 It exits by itself after --ttl seconds without a request (default 10 minutes),
 so the ~3.5 GB it holds on the GPU only stays taken while you're talking to it.
 
-Run with Caramel's own Python, from WSL (setup.sh installs it):
+On Windows itself it runs our PyTorch version of Caramel (caramel_torch.py); Set up in
+the app installs that:
+  .venv\\Scripts\\python.exe -I server.py --torch %USERPROFILE%\\.buddy\\caramel
+In WSL it runs Caramel's own code on MLX (setup.sh installs it):
   ~/caramel-2/.venv/bin/python -I server.py --caramel ~/caramel-2
 """
 
@@ -23,30 +26,47 @@ import queue
 import sys
 import threading
 import time
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--caramel", default=str(Path.home() / "caramel-2"))
+ap.add_argument("--torch", help="a folder with weights/: PyTorch, on Windows")
 ap.add_argument("--port", type=int, default=7861)
 ap.add_argument("--ttl", type=int, default=600)
 args = ap.parse_args()
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")      # the log: Windows' own letters would trip over an emoji
 
-caramel_dir = Path(args.caramel).expanduser()
-# MLX's CUDA build compiles some kernels at run time and needs CUDA's headers;
-# setup.sh gathers them from NVIDIA's pip packages into cuda-home.
-os.environ.setdefault("CUDA_HOME", str(caramel_dir / "cuda-home"))
-sys.path.insert(0, str(caramel_dir))
+caramel_dir = Path(args.torch or args.caramel).expanduser()
+if args.torch:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+else:
+    # MLX's CUDA build compiles some kernels at run time and needs CUDA's headers;
+    # setup.sh gathers them from NVIDIA's pip packages into cuda-home.
+    os.environ.setdefault("CUDA_HOME", str(caramel_dir / "cuda-home"))
+    sys.path.insert(0, str(caramel_dir))
 
 import numpy as np                  # noqa: E402  (after the path is set)
-import soundfile as sf              # noqa: E402
-from caramel import CaramelEngine   # noqa: E402
+
+if args.torch:
+    import torch                    # noqa: E402
+    from caramel_torch import CaramelEngine   # noqa: E402
+
+    def join(patches):
+        return torch.cat(patches, 1)
+else:
+    import mlx.core as mx           # noqa: E402
+    from caramel import CaramelEngine         # noqa: E402
+
+    def join(patches):
+        return mx.concatenate(patches, axis=1)
 
 t = time.monotonic()
 engine = CaramelEngine(caramel_dir / "weights")
-warm = Path("/tmp/caramel-warmup.wav")
-engine.generate("Hi.", best_of=1, output=warm)   # compiles the GPU kernels now, not on the first real line
-warm.unlink(missing_ok=True)
+warm, past = list(engine._patches("Hi there, nice to meet you.", "caramel-2-female", 697, 10, "normal", "cosine125_180")), {}
+for n in range(0, len(warm), 2):      # gets the card going now, not on the first real line
+    engine.vocoder.decode(join(warm[n:n + 2]), past)
 print(f"[voice] ready in {time.monotonic() - t:.1f} s on port {args.port}", flush=True)
 
 # MLX keeps its GPU stream per thread: Caramel works only on the thread it was
@@ -131,13 +151,20 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def speak(job):
-    t = time.monotonic()
-    out = Path("/tmp/caramel-speak.wav")
-    _, secs, _ = engine.generate(job.text, voice=job.voice, style=job.style, best_of=1, output=out)
-    data = out.read_bytes()
-    out.unlink(missing_ok=True)   # Caramel only writes files; nothing is kept
-    job.out.put(data)
-    print(f"[voice] {secs:.1f} s of audio in {time.monotonic() - t:.1f} s: {job.text[:60]}", flush=True)
+    """The whole line at once, as a file."""
+    real, job.out, job.steps = job.out, queue.Queue(), 16
+    try:
+        stream(job)
+        pcm = b"".join(job.out.get() for _ in range(job.out.qsize()))
+    finally:
+        job.out = real
+    f = io.BytesIO()
+    with wave.open(f, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        w.writeframes(pcm)
+    job.out.put(f.getvalue())
 
 
 def stream(job):
@@ -146,11 +173,10 @@ def stream(job):
     waiting ~3 s for the whole file. 10 steps instead of /speak's 16: still
     ~1.7x faster than real time, with room for Gemma sharing the GPU.
 
-    /speak's mastering needs the whole line; here a high-pass and a gain stand in
-    for it. The gain starts from what this voice usually needs and leans on the
+    Caramel's own mastering needs the whole line; here a high-pass and a gain stand
+    in for it. The gain starts from what this voice usually needs and leans on the
     line's own level as more of it is heard. It used to be the last line's alone,
     and Caramel's lines differ by up to 10 dB: one was shouted, the next mumbled."""
-    import mlx.core as mx
     from scipy import signal
     steps = max(4, min(16, job.steps))
     t = time.monotonic()
@@ -186,11 +212,11 @@ def stream(job):
             break
         # Sent once the next one's there: so the last is known as the last. Not the first pair, which is waited for.
         if len(pending) == 2:
-            out(engine.vocoder.decode(mx.concatenate(pending, axis=1), state))
+            out(engine.vocoder.decode(join(pending), state))
             pending.clear()
         pending.append(patch)
     if pending and not job.cancel:
-        out(engine.vocoder.decode(mx.concatenate(pending, axis=1), state), last=True)
+        out(engine.vocoder.decode(join(pending), state), last=True)
     if total > 48000 and gain:
         stream_gain[key] = float(np.exp(0.7 * np.log(usual) + 0.3 * np.log(gain)))
     print(f"[voice] streamed {total / 48000:.1f} s in {time.monotonic() - t:.1f} s, gain {gain or 0:.1f}, "

@@ -62,6 +62,7 @@ its face talks along with the voice. It works alone too, without the laptop.
 |---|---|
 | Windows 11, 64-bit | the app is Windows only |
 | 8 GB of RAM | the least the smaller model should manage with; tried only with 16. Without a graphics card it answers, only slower |
+| A browser | Buddy's window is drawn by one: Edge, which Windows has, or Chrome, Brave, Vivaldi, Helium and the like. With only Firefox it opens as a tab |
 | Disk space | 9 GB free for Set up with the smaller model and an NVIDIA card, 11 with the bigger one; some of that comes back once it's done |
 | Python | nothing to do: `Start Buddy` gets Buddy its own if there's none (tested with 3.15; 3.12 and newer should work) |
 | Microsoft's Visual C++ runtime | most PCs have it. If yours doesn't, `Start Buddy` says so and where to get it |
@@ -73,7 +74,7 @@ its face talks along with the voice. It works alone too, without the laptop.
 |---|---|
 | An NVIDIA card, 6 GB or more | for live talk, pictures and the Caramel voice |
 | 16 GB of RAM | for live talk and pictures |
-| More disk space | 0.6 GB for speech recognition; if you want them, 6.5 GB for Caramel, 7 GB for pictures |
+| More disk space | 0.6 GB for speech recognition; if you want them, 7 GB for Caramel (11 while it sets up), 7 GB for pictures |
 
 It was built on one laptop (RTX 3060 6 GB, 16 GB of RAM) and hasn't been tried on many others
 yet: other cards, or none, should work for the chat but are untested. If something doesn't work on yours, please open an issue.
@@ -86,7 +87,8 @@ yet: other cards, or none, should work for the chat but are untested. If somethi
    Python environment, which takes a few minutes. A black window opens briefly, then one with Buddy and a progress bar.
    After that an icon with two eyes appears in the tray. If something goes wrong the window says what, and has a button to try again.
 3. Buddy's window opens. Wake it up, and it says hello. It looks at your graphics card and memory, suggests a model, and one button
-   downloads it with a natural voice (5.4 GB with the smaller model on an NVIDIA card). Stop whenever you like: it carries on
+   downloads it with a natural voice (5.4 GB with the smaller model on an NVIDIA card; 10.5 with Caramel, the best voice,
+   which comes last, so you can chat meanwhile). Stop whenever you like: it carries on
    later, under **Set up**. While it loads, Buddy can show you around; **Help** has the tour again. **Set up** can also put an
    icon on your desktop.
 4. Say hello. No icon? Look behind the **^** next to the clock, or click the glass orb at the bottom right of the screen.
@@ -137,23 +139,10 @@ small models get things wrong now and then. What it does in there, it does here:
 
 ## More voices, models and pictures
 
-Set up's voice is Kokoro, on the processor. **Two more** run in WSL, Linux inside Windows, and want an NVIDIA card:
-Kokoro on the graphics card, which starts speaking sooner, and Caramel-2, which sounds the most natural.
-
-1. In PowerShell as administrator: `wsl --install`, then restart. It opens an Ubuntu window and asks for a
-   user name and password for it. ([More on WSL](https://learn.microsoft.com/windows/wsl/install))
-2. In that window, install [uv](https://docs.astral.sh/uv/getting-started/installation/), which brings the Python the voices need:
-   `curl -LsSf https://astral.sh/uv/install.sh | sh`
-3. Close it, open Ubuntu again, and go to Buddy's `voice` folder. `C:\` is `/mnt/c/` there:
-
-```
-cd /mnt/c/Buddy/voice
-bash kokoro_setup.sh --gpu     # Kokoro on the graphics card (~2.5 GB)
-bash setup.sh                  # Caramel-2: slower and more expressive (~6.5 GB, NVIDIA only, needs git)
-```
-
-Then pick one under Voice in the settings. While Set up's Kokoro is there, it's the one that speaks: delete
-`.buddy\kokoro` in your user folder to use the one in WSL. Details in [`voice/README.md`](voice/README.md).
+**Set up** has all of it: Kokoro, a voice that runs on any processor; **Caramel-2**, the most natural one and the
+voice of the welcome (5.1 GB); and **pictures** (7.1 GB). The last two want an NVIDIA card with 6 GB. Add or finish them
+whenever you like. While Caramel isn't there, Kokoro speaks for it. (Both voices can also run in WSL, Linux inside Windows:
+[`voice/README.md`](voice/README.md).)
 
 **Live talk** needs an NVIDIA card, Gemma 4 E4B or E2B (as Q4_K_M) and Kokoro: Set up brings all of it, and so does
 LM Studio with the voice from Set up.
@@ -162,14 +151,8 @@ LM Studio with the voice from Set up.
 of its `cudart` zip in it) and **Models folder**. Switch on **Run the chat model itself** and the chat uses them too. The
 Genius takes any big `.gguf` under **Genius model file**.
 
-**Pictures** need about 7 GB in `.buddy\draw` in your user folder:
-
-| Put this | here |
-|---|---|
-| a CUDA 12 build of [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/releases) (`sd-…-bin-win-cuda12-x64.zip`; without LM Studio also its `cudart-sd-bin-win-cu12-x64.zip`), both unpacked so that `sd-server.exe` is right in | `sd\` |
-| [`z_image_turbo-Q4_K.gguf`](https://huggingface.co/leejet/Z-Image-Turbo-GGUF/tree/main) | `models\` |
-| [Qwen3-4B, Q4_K_M](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/tree/main), renamed to `qwen3-4b-Q4_K_M.gguf` | `models\` |
-| the VAE of [FLUX.1-schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell/tree/main), `ae.safetensors` | `models\` |
+**Pictures** live in `.buddy\draw` in your user folder: [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)
+in `sd\`, the models in `models\`. Set up fills it; your own build of `sd-server.exe` there works too.
 
 **Discord:** the settings have a Discord page that walks you through making your own bot, in
 about three minutes.
@@ -218,6 +201,7 @@ you'd have to find yourself, and stay greyed out without them.
 | [llama.cpp](https://github.com/ggml-org/llama.cpp), [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | MIT |
 | [onnxruntime](https://github.com/microsoft/onnxruntime), [CTranslate2](https://github.com/OpenNMT/CTranslate2) | MIT |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng), which tells Kokoro how words sound (kokoro-onnx brings it) | GPL 3 |
+| [PyTorch](https://github.com/pytorch/pytorch), which runs Caramel on Windows | BSD |
 | [uv](https://github.com/astral-sh/uv), which fetches Python | Apache 2.0 or MIT |
 | [discord.py](https://github.com/Rapptz/discord.py), [davey](https://github.com/Snazzah/davey) | MIT |
 | [pystray](https://github.com/moses-palmer/pystray) | LGPL 3 |
@@ -226,7 +210,7 @@ you'd have to find yourself, and stay greyed out without them.
 | Adafruit [GFX](https://github.com/adafruit/Adafruit-GFX-Library) and [SSD1306](https://github.com/adafruit/Adafruit_SSD1306), [ArduinoJson](https://github.com/bblanchon/ArduinoJson) | BSD, MIT |
 | Weather data by [Open-Meteo](https://open-meteo.com) (its free service is for non-commercial use) | CC BY 4.0 |
 
-KaTeX, and the lines Buddy speaks in the welcome (`brain/meet`, recorded with Caramel-2), are included here; everything else is downloaded from its makers when you set it up.
+KaTeX, and the lines Buddy speaks in the welcome (`brain/meet`, recorded with Caramel-2), are included here, and so is our PyTorch version of Caramel-2's code (`voice/caramel_torch.py`, with its licence and notice in `voice/caramel`); everything else is downloaded from its makers when you set it up.
 
 Built with a lot of help from Claude.
 

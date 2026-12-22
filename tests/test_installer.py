@@ -254,6 +254,64 @@ class SetUp(unittest.TestCase):
         self.assertEqual((self.it.error, self.ready), ("", ["voice"]))
         self.assertTrue(engine.kokoro() and half.exists())
 
+    def pretend(self, part):
+        """Set up that part, with small files for the big ones: what went where."""
+        def get(item, folder, what):
+            folder.mkdir(parents=True, exist_ok=True)
+            self.it.tell(item[2])
+            inside = {"uv.zip": ["uv.exe"], "sd.zip": ["sd-server.exe"], "cudart.zip": [engine.CUDA],
+                      "torch.zip": ["torch/lib/torch.dll", "torch/lib/big.lib", "torch/include/a.h", "torch/__init__.py"]}.get(item[1])
+            if inside:
+                with zipfile.ZipFile(folder / item[1], "w") as z:
+                    for n in inside:
+                        z.writestr(n, "x")
+            else:
+                (folder / item[1]).write_bytes(b"x")
+            return folder / item[1]
+
+        def run(cmd, env, stop, what):
+            exe = engine.OUR_CARAMEL / ".venv" / "Scripts" / "python.exe"
+            exe.parent.mkdir(parents=True, exist_ok=True)
+            exe.write_bytes(b"")
+            if what in self.fails:
+                raise RuntimeError(f"{what} didn't work")
+        self.it.total = self.it.bytes(part)
+        with mock.patch.object(self.it, "get", get), mock.patch.object(installer, "run", run):
+            self.it.work([part])
+
+    fails = ()
+
+    def test_caramel(self):
+        self.addCleanup(installer.shutil.rmtree, engine.OUR_CARAMEL, True)
+        self.pretend("caramel")
+        self.assertEqual((self.it.error, self.ready, self.it.done), ("", ["caramel"], self.it.total))
+        site = engine.OUR_CARAMEL / ".venv" / "Lib" / "site-packages" / "torch"
+        self.assertEqual(sorted(f.name for f in site.rglob("*") if f.is_file()), ["__init__.py", "torch.dll"])
+        self.assertTrue(engine.caramel() and (engine.OUR_CARAMEL / "weights" / "NOTICE").is_file())       # its licence asks for that one
+        self.assertFalse((installer.HOME / "downloads" / "torch.zip").exists())
+        self.assertEqual(self.it.need("caramel"), [])
+
+    def test_caramel_on_a_card_that_cant(self):
+        self.addCleanup(installer.shutil.rmtree, engine.OUR_CARAMEL, True)
+        self.fails = ("the voice's check",)
+        self.pretend("caramel")
+        self.assertIn("driver", self.it.error)
+        self.assertEqual((self.ready, engine.caramel()), ([], None))
+        self.assertTrue((installer.HOME / "downloads" / "torch.zip").exists())        # not 2.6 GB again
+
+    def test_pictures(self):
+        self.addCleanup(installer.shutil.rmtree, installer.draw.HOME, True)
+        self.pretend("pictures")
+        self.assertEqual((self.it.error, self.ready, self.it.done), ("", ["pictures"], self.it.total))
+        self.assertTrue(installer.draw.ready())
+        self.assertEqual(self.it.need("pictures"), [])
+
+    def test_what_wants_an_nvidia_card(self):
+        with mock.patch.object(installer, "nvidia", return_value=False):
+            for p in ("caramel", "pictures"):
+                with self.assertRaisesRegex(ValueError, "NVIDIA"):
+                    self.it.start([p])
+
     def test_disk_fills_up_while_unpacking(self):
         with mock.patch.object(self.it, "chat", side_effect=OSError(28, "No space left on device")):
             self.it.work(["chat"])

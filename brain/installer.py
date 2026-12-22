@@ -8,6 +8,7 @@ import hashlib
 import http.client
 import logging
 import os
+import re
 import shutil
 import ssl
 import subprocess
@@ -19,6 +20,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import draw
 import engine
 
 log = logging.getLogger("brain")
@@ -44,6 +46,35 @@ VOICE = [(KOKORO + "kokoro-v1.0.int8.onnx", "kokoro-v1.0.int8.onnx", 92361271, "
          (KOKORO + "voices-v1.0.bin", "voices-v1.0.bin", 28214398, "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d")]
 VOICE_PACKAGES = ["kokoro-onnx==0.6.1", "onnxruntime==1.32.0"]
 PYTHON_MB = 90          # the voice's own Python and packages, which uv downloads itself
+CARAMEL2 = "https://huggingface.co/naklecha/caramel-2/resolve/c9d3330b16626cbbf49339387c67386326aed792/"
+CARAMEL = [(CARAMEL2 + n, n, size, sha) for n, size, sha in (
+    ("LICENSE", 11358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
+    ("NOTICE", 517, "fbcaaf333db910e44f017df16ef68cc35e75f0e822a4a09b4f06dd9e67404ce1"),
+    ("config.json", 4171, "8e1d5c0363d9cc824d7ac4030c7e67234c4a518566d9ad15b9275b634d2b937e"),
+    ("tokenizer.json", 3676772, "f8984687e4a92a3503d521396d454b7d68e9fdaab2a0288eb3536c7c1aa4bc20"),
+    ("voices.safetensors", 1789343, "d7d9b56e15e1a2be6a4200cfae415a86f3c91ef6122a85a1a35ff747dd6f76f1"),
+    ("vocoder.safetensors", 182957428, "ca9f684d651c06ce388a091300afac81675102c10a11b39f4454adc721fe1e73"),
+    ("model.safetensors", 2201743416, "8b450164f911c252e4bf3c6814acc4baf7c1c77d9c991fa0c129da07a87ff08a"))]
+# PyTorch is fetched here and unpacked into place, not by uv: that started 2.6 GB over after any hiccup.
+TORCH = ("https://download.pytorch.org/whl/cu126/torch-2.14.1%2Bcu126-cp312-cp312-win_amd64.whl", "torch.zip", 2602768778,
+         "97e3bc87ea74367518b740d912a7f5259c25a3c8115bf5916abee1d53ff115a4")
+TORCH_ROOM = 4300 << 20                 # unpacked, beside its zip
+TORCH_SKIP = re.compile(r"torch/(?:include|test|share)/|.*\.lib$")      # for building with it, not for running it
+CARAMEL_PACKAGES = ["safetensors==0.6.2", "tokenizers==0.22.2", "numpy==2.2.6", "scipy==1.15.3", "typing-extensions==4.16.0",
+                    "sympy==1.14.0", "networkx==3.7", "jinja2==3.1.6", "fsspec==2026.9.0", "filelock==4.7.0", "setuptools==84.2.1"]
+HF = "https://huggingface.co/"
+SD_ZIP = ("https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1277-43b13fd/sd-master-43b13fd-bin-win-cuda12-x64.zip", "sd.zip", 445938666,
+          "8ea9b498a1b6817f079a72bcfa822f78b02f0235c9b9d9896f7cf6384cbd87e5")
+# Named as draw.py looks for them. The VAE is FLUX.1-schnell's own file; its page wants an account.
+PICTURES = [(HF + "leejet/Z-Image-Turbo-GGUF/resolve/c61c0e422dc8b541b7548cf33a4ef8302b0f8085/z_image_turbo-Q4_K.gguf",
+             "z_image_turbo-Q4_K.gguf", 3864250304, "14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd"),
+            (HF + "unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+             "qwen3-4b-Q4_K_M.gguf", 2497281120, "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"),
+            (HF + "Comfy-Org/z_image_turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors",
+             "ae.safetensors", 335304388, "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38")]
+PICTURES_RAM = 15                       # GB: sd-server holds about 6.5 of it
+NEEDS_NVIDIA = {"caramel": "Caramel needs", "pictures": "pictures need"}
+CARAMEL_VRAM = 5.5                      # GB on the card: it takes about 3.5, beside the chat's model
 # Room on the disk beyond the download itself. A zip lies beside what comes out of it (CUDA's
 # libraries: twice the zip); uv keeps its downloads until the voice is in; and Windows wants some left.
 UNZIPPED, PYTHON_ROOM, SPARE = 3, 600 << 20, 1 << 30
@@ -237,11 +268,12 @@ def run(cmd, env, stop, what):
 
 
 class Installer:
-    """The page's three parts: `chat` (llama.cpp and Gemma, together Buddy's own engine) and `voice`."""
+    """The page's parts: `chat` (llama.cpp and Gemma, together Buddy's own engine), `voice` (Kokoro), `caramel` and `pictures`."""
 
-    def __init__(self, chat_there, ready, voice_there=lambda: False):
+    def __init__(self, chat_there, ready, voice_there=lambda: False, caramel_there=lambda: False):
         self.chat_there = chat_there       # () -> what answers already ("LM Studio"), else ""
         self.voice_there = voice_there     # () -> a better voice than Windows' speaks already (in WSL)
+        self.caramel_there = caramel_there
         self.ready = ready                 # (part) when one is in
         self.thread = None
         self.halt = threading.Event()
@@ -259,11 +291,16 @@ class Installer:
         """What that part still has to download, as fetch() items."""
         if part == "voice":
             return [] if engine.kokoro() else [i for i in (UV, *VOICE)]
+        if part == "caramel":
+            return [] if engine.caramel() else [UV, *CARAMEL, TORCH]
+        if part == "pictures":
+            return ([] if draw.SD.is_file() else [SD_ZIP] + ([] if engine.libs() else CUDA[1:])) + [
+                i for i in PICTURES if not (draw.MODELS / i[1]).is_file()]
         return ([] if engine.llama() else self.llama()) + [i for i in MODELS[model or self.model] if not engine.find(i[1])]
 
     def bytes(self, part, model=None):
         need = self.need(part, model)
-        return sum(i[2] for i in need) + (PYTHON_MB << 20 if part == "voice" and need else 0)
+        return sum(i[2] for i in need) + (PYTHON_MB << 20 if part in ("voice", "caramel") and need else 0)
 
     def room(self, parts):
         """What has to be free on the disk: the rest of the downloads, and what's unpacked from them."""
@@ -271,7 +308,10 @@ class Installer:
         for p in parts:
             items = self.need(p)
             zips = [i for i in items if i[1].endswith(".zip")]
-            rest = sum(left(i, engine.OUR_KOKORO if p == "voice" else engine.OUR_MODELS) for i in items if i not in zips)
+            if p == "caramel" and items:
+                need += sum(left(i, engine.OUR_CARAMEL / "weights") for i in CARAMEL) + left(TORCH, HOME / "downloads") + TORCH_ROOM + PYTHON_ROOM
+                continue
+            rest = sum(left(i, {"voice": engine.OUR_KOKORO, "pictures": draw.MODELS}.get(p, engine.OUR_MODELS)) for i in items if i not in zips)
             # The zips are gone again before the model comes.
             need += sum(i[2] for i in zips) * UNZIPPED + max(sum(left(i, HOME / "downloads") for i in zips), rest)
             need += PYTHON_ROOM if p == "voice" and items else 0
@@ -288,6 +328,10 @@ class Installer:
         return {"busy": self.busy(), "doing": self.doing, "error": self.error, "done": self.done, "total": self.total,
                 "left_s": round((self.total - self.done) / per) if per > 1e4 and self.total > self.done else None,
                 "chat": there, "voice": "ready" if engine.kokoro() or self.voice_there() else "", "nvidia": nvidia(),
+                "caramel": "ready" if engine.caramel() or self.caramel_there() else "", "caramel_bytes": self.bytes("caramel"),
+                "caramel_fits": nvidia() and self.hw["vram"] >= CARAMEL_VRAM,
+                "pictures": "ready" if draw.ready() else "", "pictures_bytes": self.bytes("pictures"),
+                "pictures_fit": nvidia() and self.hw["vram"] >= CARAMEL_VRAM and self.hw["ram"] >= PICTURES_RAM,
                 "hw": self.hw, "advice": advice(self.hw), "model": self.model,
                 "chat_bytes": {m: self.bytes("chat", m) for m in MODELS}, "voice_bytes": self.bytes("voice")}
 
@@ -297,7 +341,10 @@ class Installer:
                 return
             if model in MODELS:
                 self.model = model
-            parts = [p for p in ("chat", "voice") if p in parts and self.need(p) or p == "chat" and p in parts and not self.chat_there()]
+            for p in parts:
+                if p in NEEDS_NVIDIA and not nvidia():
+                    raise ValueError(NEEDS_NVIDIA[p] + " an NVIDIA graphics card")
+            parts = [p for p in ("chat", "voice", "caramel", "pictures") if p in parts and self.need(p) or p == "chat" and p in parts and not self.chat_there()]
             if not parts:
                 raise ValueError("that's all there already")
             room = self.room(parts)
@@ -308,6 +355,8 @@ class Installer:
             self.halt.clear()
             self.error, self.doing, self.done = "", "starting", 0
             self.total = sum(self.bytes(p) for p in parts)
+            if "chat" in parts and "pictures" in parts and CUDA[1] in self.need("chat") and CUDA[1] in self.need("pictures"):
+                self.total -= CUDA[1][2]           # the chat's engine brings it for both
             self.speed = (0.0, 0)
             self.thread = threading.Thread(target=self.work, args=(parts,), name="set up", daemon=True)
             self.thread.start()
@@ -366,12 +415,49 @@ class Installer:
                 self.get(i, engine.OUR_MODELS, f"Gemma 4 {self.model.upper()}, the model" if "mmproj" not in i[1] else "Gemma's eyes, for pictures")
 
     def voice(self):
-        to, zips = engine.OUR_KOKORO, HOME / "downloads"
-        uv = HOME / "uv" / "uv.exe"
+        for i in VOICE:
+            self.get(i, engine.OUR_KOKORO, "Kokoro, the voice")
+        self.python(engine.OUR_KOKORO, VOICE_PACKAGES, "import kokoro_onnx")
+
+    def caramel(self):
+        for i in CARAMEL:
+            self.get(i, engine.OUR_CARAMEL / "weights", "Caramel, the voice")
+        z = self.get(TORCH, HOME / "downloads", "PyTorch, which runs Caramel")
+
+        def torch(site):
+            with zipfile.ZipFile(z) as f:
+                for n in f.infolist():
+                    if self.halt.is_set():
+                        raise Stopped
+                    if not TORCH_SKIP.match(n.filename):
+                        f.extract(n, site)
+        try:
+            self.python(engine.OUR_CARAMEL, CARAMEL_PACKAGES, "import tokenizers, scipy.signal, torch; "
+                        "torch.zeros(9, device='cuda').to(torch.bfloat16).sum().item()", torch)
+        except RuntimeError as e:
+            if "check" in str(e):
+                raise RuntimeError("Caramel doesn't start on this graphics card. Update NVIDIA's driver and press the button again; "
+                                   "if it stays like this, the card is too old for it, and Kokoro speaks") from e
+            raise
+        z.unlink(missing_ok=True)
+
+    def pictures(self):
+        zips = HOME / "downloads"
+        if not draw.SD.is_file():
+            got = [self.get(i, zips, "stable-diffusion.cpp, which draws") for i in self.need("pictures") if i[1].endswith(".zip")]
+            self.doing = "unpacking stable-diffusion.cpp"
+            unpack(got, draw.SD.parent)
+            for z in got:
+                z.unlink(missing_ok=True)
+        for i in PICTURES:
+            if not (draw.MODELS / i[1]).is_file():
+                self.get(i, draw.MODELS, "Z-Image, the model for pictures")
+
+    def python(self, to, packages, check, more=None):
+        """The voice's own Python in to/.venv, with its packages; `more` puts others beside them. Marked as ready once `check` runs."""
+        zips, uv = HOME / "downloads", HOME / "uv" / "uv.exe"
         z = self.get(UV, zips, "the voice's Python")
         unpack([z], uv.parent)
-        for i in VOICE:
-            self.get(i, to, "Kokoro, the voice")
         self.doing = "setting up the voice (a minute or two)"
         env = {k: v for k, v in os.environ.items() if not k.startswith(("UV_", "PYTHON", "VIRTUAL_ENV", "PIP_"))}
         env.update(UV_PYTHON_INSTALL_DIR=str(HOME / "python"), UV_CACHE_DIR=str(zips / "uv"), UV_NO_CONFIG="1",
@@ -379,10 +465,12 @@ class Installer:
         venv = to / ".venv"
         shutil.rmtree(venv, ignore_errors=True)
         run([str(uv), "venv", "-q", "--python", "3.12", "--managed-python", str(venv)], env, self.halt.is_set, "the voice's Python")
-        run([str(uv), "pip", "install", "-q", "--link-mode", "copy", "--python", str(venv / "Scripts" / "python.exe"), *VOICE_PACKAGES],
+        run([str(uv), "pip", "install", "-q", "--link-mode", "copy", "--python", str(venv / "Scripts" / "python.exe"), *packages],
             env, self.halt.is_set, "the voice's packages")
-        run([str(venv / "Scripts" / "python.exe"), "-I", "-c", "import kokoro_onnx"], env, self.halt.is_set, "the voice's check")
-        (to / engine.KOKORO_OK).write_text("\n".join(VOICE_PACKAGES), encoding="utf-8")
+        if more:
+            more(venv / "Lib" / "site-packages")
+        run([str(venv / "Scripts" / "python.exe"), "-I", "-c", check], env, self.halt.is_set, "the voice's check")
+        (to / engine.KOKORO_OK).write_text("\n".join(packages), encoding="utf-8")
         self.tell(PYTHON_MB << 20)
         z.unlink(missing_ok=True)                    # not the whole folder: half a llama.cpp may be waiting in it
         shutil.rmtree(zips / "uv", ignore_errors=True)

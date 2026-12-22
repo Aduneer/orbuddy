@@ -153,7 +153,7 @@ CONFIG = {
     "vault": "~/Documents/Buddy",     # where: a folder of Markdown notes, an Obsidian vault works
     "llama_dir": "",                  # your own llama.cpp (the folder with llama-server.exe); "" = LM Studio's (engine.py)
     "models_dir": "",                 # your own folder of .gguf files, searched before LM Studio's
-    "genius_model": "~/.lmstudio/models/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF/Qwen4-35B-A3B-Uncensored-AD-IQ2_XS-00001-of-00002.gguf",
+    "genius_model": "",
 }
 CONFIG_FILE = HERE / "config.json"
 CONFIG_LOCK = threading.Lock()
@@ -232,6 +232,8 @@ def model_name(key):
     # showed it as a second "Gemma 4 E2B").
     names = {UNHINGED: "Gemma 4 E2B uncensored", GENIUS: "Qwen4 35B-A3B uncensored",
              "gemma-4-e4b": "Gemma 4 E4B", "gemma-4-e2b": "Gemma 4 E2B", "qwen3.5-4b": "Qwen3.5 4B"}
+    if key == GENIUS and not CONFIG["genius_model"]:
+        return "Genius"
     if key == GENIUS and "Qwen4-35B-A3B-Uncensored" not in str(CONFIG["genius_model"]):
         return re.sub(r"(-0+\d+-of-\d+)?\.gguf$", "", Path(CONFIG["genius_model"]).name)   # your own big model
     return next((v for k, v in names.items() if k in key.lower()), key.split("/")[-1])
@@ -644,7 +646,7 @@ class Genius:
         self.tokens = 0
 
     def model(self):
-        return Path(CONFIG["genius_model"]).expanduser()
+        return Path(CONFIG["genius_model"] or "no big model picked").expanduser()
 
     def alive(self):
         try:
@@ -793,6 +795,40 @@ def sh(p):
     return "~/" + shlex.quote(p[2:]) if p.startswith("~/") and p[2:] else shlex.quote(p)
 
 
+WSL_HAS = {}         # a voice's folder there -> (whether it's in, when that was asked)
+
+
+def in_wsl(folder, ask=True):
+    """Whether that voice is installed in WSL. Asking starts WSL, which takes seconds: with ask=False it's
+    what was found last, or None."""
+    there, at = WSL_HAS.get(folder, (None, -1e9))
+    if there or there is False and time.monotonic() - at < 60 or not ask:
+        return there
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Lxss") as k:
+            there = winreg.QueryInfoKey(k)[0] > 0           # no Linux in it, nothing to ask
+    except OSError:
+        there = False
+    if there:
+        try:
+            there = subprocess.run(wsl_bash(f"test -x {sh(folder.rstrip('/') + '/.venv/bin/python')}"), stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, creationflags=NO_WINDOW).returncode == 0
+        except subprocess.TimeoutExpired:
+            return True              # WSL is slow today: the voice finds out itself
+        except OSError:
+            there = False
+    WSL_HAS[folder] = (there, time.monotonic())
+    return there
+
+
+def has_voice(kind, ask=False):
+    """Whether Caramel or Kokoro is installed, on Windows or in WSL (while WSL hasn't been asked: yes)."""
+    if kind not in ("caramel", "kokoro"):
+        return True
+    return bool(engine.caramel() if kind == "caramel" else engine.kokoro()) or in_wsl(CONFIG[kind], ask) is not False
+
+
 class Ears:
     """Whisper, for spoken questions: faster-whisper on the CPU, since the graphics
     card is Gemma's and the voice's. Two of them: "small" (~2.2 s a pass) writes
@@ -870,12 +906,13 @@ class Ears:
 
 
 class Voice:
-    """Caramel-2 in WSL (../voice/server.py), started when there's something to say."""
+    """Caramel-2 (../voice/server.py), started when there's something to say: on Windows itself when
+    Set up put it there (engine.caramel()), else in WSL."""
 
     def __init__(self):
         self.proc = None
         self.down = -1e9         # when it last couldn't start: not tried again for a minute
-        self.standin = None      # the Windows voice, which speaks when this one can't
+        self.standin = None      # the voice that speaks when this one can't: Kokoro, or Windows'
         self.lost = ""           # why it does, for the settings
         self.base = f"http://127.0.0.1:{CONFIG['voice_port']}"
         self.lock = threading.Lock()
@@ -892,6 +929,10 @@ class Voice:
         if self.alive() or (self.proc and self.proc.poll() is None) or time.monotonic() - self.down < 60:
             return
         log.info("starting the voice")
+        if engine.caramel():
+            return self.launch(None, HERE / "voice.log", [
+                str(engine.caramel()), "-I", str(HERE.parent / "voice" / "server.py"), "--torch", str(engine.OUR_CARAMEL),
+                "--port", str(CONFIG["voice_port"]), "--ttl", str(CONFIG["voice_ttl_s"])])
         d = CONFIG["caramel"].rstrip("/")
         cmd = (f"{sh(d + '/.venv/bin/python')} -I {sh(wsl_path(HERE.parent / 'voice' / 'server.py'))} --caramel {sh(d)} "
                f"--port {CONFIG['voice_port']} --ttl {CONFIG['voice_ttl_s']}")
@@ -923,8 +964,10 @@ class Voice:
     def up(self, timeout=120):
         """wait_ready, and remembers for the settings when it isn't."""
         ok = self.wait_ready(timeout)
-        self.lost = "" if ok else (("Kokoro" if isinstance(self, KokoroVoice) else "Caramel") + " didn't start, so a Windows voice "
-                                   "speaks for it. voice/README.md has its setup; or pick a Windows voice here.")
+        mine, other = ("Kokoro", "a Windows voice") if isinstance(self, KokoroVoice) else (
+            "Caramel", "Kokoro" if has_voice("kokoro") else "a Windows voice")
+        self.lost = "" if ok else (f"{mine} didn't start, so {other} speaks for it. " + (
+            "The log under General says why; or pick another voice here." if has_voice(mine.lower()) else "Set up gets it."))
         return ok
 
     def stand_in(self, texts, started, stop):
@@ -1106,7 +1149,7 @@ STYLES = {
 MODELS = {"google/gemma-4-e4b": "Gemma 4 E4B: smarter (part on the CPU, ~18 tokens/s)",
           "google/gemma-4-e2b": "Gemma 4 E2B: faster (all on the graphics card, ~70 tokens/s)",
           UNHINGED: "Gemma 4 E2B uncensored: E2B without refusals (swears, fits beside Caramel)",
-          GENIUS: "Qwen4 35B-A3B, uncensored, 2-bit: the genius (~30 tokens/s, thinks first; 10-20 s an answer)"}
+          GENIUS: "the genius: your own big model; thinks first, 10-20 s an answer"}
 CARAMEL_VOICES = {"caramel-2-female": "Caramel, female", "caramel-2-male": "Caramel, male"}
 KOKORO_VOICES = {"bm_george": "George, British", "bm_lewis": "Lewis, British", "bm_daniel": "Daniel, British",
                  "bm_fable": "Fable, British", "bf_emma": "Emma, British", "af_heart": "Heart, American",
@@ -1145,6 +1188,16 @@ def preset():
     return STYLES.get(CONFIG["style"], STYLES["careful"])
 
 
+def preset_voice(p):
+    """Who speaks with that preset: its voice, or the best one that's here until that's set up."""
+    mode = p.get("mode", CONFIG["mode"])
+    if has_voice(p["kind"]):
+        return p.get("voice") or mode_voice(mode, p["kind"])
+    if has_voice("kokoro"):
+        return mode_voice(mode, "kokoro")
+    return CONFIG["voice"] if voice_kind(CONFIG["voice"]) == "robot" else windows_voice()
+
+
 def preset_now():
     """Which one-click combination the settings match, if any."""
     for name, p in PRESETS.items():
@@ -1152,7 +1205,7 @@ def preset_now():
         # talking as Winston is your own mix.
         # One-sentence answers are Fast's alone. The Genius model ignores the style.
         if (CONFIG["model"] == p["model"] and (CONFIG["style"] == p["style"] or p["model"] == GENIUS)
-                and voice_kind(CONFIG["voice"]) == p["kind"] and p.get("mode", CONFIG["mode"]) == CONFIG["mode"]
+                and voice_kind(CONFIG["voice"]) == voice_kind(preset_voice(p)) and p.get("mode", CONFIG["mode"]) == CONFIG["mode"]
                 and (CONFIG.get("answer_length") == "line") == (p.get("length") == "line")):
             return name
     return None
@@ -1273,11 +1326,15 @@ def windows_voices():
     return names
 
 
+def windows_voice():
+    found = windows_voices()
+    return next((n for n in found if "David" in n), found[0] if found else "")
+
+
 if not CONFIG["voice"]:
     # Nothing picked yet: Caramel and Kokoro have to be installed first (../voice), and a new
     # Buddy without a sound, or without an answer, looks broken.
-    _found = windows_voices()
-    CONFIG["voice"] = next((n for n in _found if "David" in n), _found[0] if _found else "")
+    CONFIG["voice"] = windows_voice()
 
 
 class Lips:
@@ -1678,6 +1735,18 @@ class Buddy:
     def history(self):
         """The last two hours, a sample a minute: light, sound, chip temperature, moves, flags."""
         return json.loads(self._req("/api/history"))
+
+    def refuses(self, login):
+        """Whether the buddy turns that name:password down. No, when it can't be asked now."""
+        auth = {"Authorization": "Basic " + base64.b64encode(login.encode()).decode()}
+        try:
+            urllib.request.urlopen(urllib.request.Request(self.base + "/api/rec", None, auth), timeout=5).close()
+        except urllib.error.HTTPError as e:
+            e.close()
+            return e.code == 401
+        except (OSError, ValueError):
+            pass
+        return False
 
     def rec(self):
         """The spoken question the buddy just recorded, as a WAV; None without a login."""
@@ -2875,11 +2944,12 @@ class Brain:
         self.voice = Voice()
         self.robot = RobotVoice()
         self.kokoro = KokoroVoice()
-        self.voice.standin = self.kokoro.standin = self.robot
+        self.voice.standin, self.kokoro.standin = self.kokoro, self.robot
         self.ears = Ears()
         self.quick_ears = Ears("stt_live_model")
         self.live = None               # listening along to the current recording (Live)
         self.live_lock = threading.Lock()
+        self.testing = threading.Lock()         # test_voice is speaking
         self.dictation = appchat.Dictation(self.write_down, self.open_mic, self.close_mic)
         self.dictation.note = lambda: "Downloading speech recognition, once (up to 0.6 GB)\u2026" if FETCHING.is_set() else ""
         self.last_action = False       # the last answer had an *action* (ration_actions)
@@ -5105,14 +5175,14 @@ class Brain:
         """A one-click combination: its model and style, and the mode's voice on its engine."""
         p = PRESETS[name]
         log.info("preset: %s", name)
-        if preset_now() == name and CONFIG["voice"] == (p.get("voice") or mode_voice(CONFIG["mode"], p["kind"])):
+        if preset_now() == name and CONFIG["voice"] == preset_voice(p):
             return                       # clicked again while it loads: that loaded it all twice (2026-12-21)
         if p.get("mode") and CONFIG["mode"] != p["mode"]:
             self.choose("mode", p["mode"])
         self.choose("style", p["style"])
         if p.get("length") or CONFIG.get("answer_length") == "line":   # one-sentence answers are Fast's
             self.choose("answer_length", p.get("length", "auto"))
-        self.choose("voice", p.get("voice") or mode_voice(CONFIG["mode"], p["kind"]))
+        self.choose("voice", preset_voice(p))
         self.choose("model", p["model"])
 
     def choose(self, key, value):
@@ -5151,7 +5221,17 @@ class Brain:
             self.refresh_menu()
 
     def test_voice(self):
-        """Says a line through the chosen output. Loads the voice first if needed (~30 s)."""
+        """Says a line through the chosen output. Loads the voice first if needed (~10 s). Pressed again
+        meanwhile, nothing more: every press used to queue one more."""
+        if not self.testing.acquire(blocking=False):
+            return
+        try:
+            self.say_test()
+        finally:
+            self.testing.release()
+            self.notify()
+
+    def say_test(self):
         self.status = "loading the voice..." if self.mouth() is not self.robot and not self.mouth().alive() else "speaking"
         self.notify()
         self.say("hi! this is how i sound, coming out of here.", "normal")
@@ -5200,6 +5280,7 @@ class LiveTalk:
         self.lock = threading.Lock()
         self.unsent = self.syncing = False       # LIVE_SETTINGS changed; a thread is telling it (sync)
         self.url = f"http://127.0.0.1:{LIVE_PORT}/"
+        self.lacked = (None, 0.0, "")
 
     def running(self):
         return self.proc is not None and self.proc.poll() is None
@@ -5208,7 +5289,21 @@ class LiveTalk:
         return self.starting or self.running()
 
     def state(self):
-        return {"on": self.busy(), "ready": self.ready and self.running(), "error": self.error, "url": self.url}
+        return {"on": self.busy(), "ready": self.ready and self.running(), "error": self.error, "url": self.url, "lacks": self.lacks()}
+
+    def lacks(self):
+        """What's missing to start it, for its greyed-out button; looked up again every few seconds."""
+        if self.busy():
+            return ""
+        now = [CONFIG[k] for k in ("live_who", "live_model", "live_voice", "mode")]
+        if self.lacked[0] != now or time.monotonic() - self.lacked[1] > 5:
+            try:
+                args = live_args()
+                why = live_lacks(args[args.index("--voice") + 1], ask=False)
+            except ValueError as e:
+                why = str(e)
+            self.lacked = (now, time.monotonic(), why)
+        return self.lacked[2]
 
     def start(self, window=True, call=None):
         """From the tray, the settings window or /live. Opens its window once it's ready
@@ -5403,6 +5498,9 @@ def live_picks():
     picks["live_who"] = [("auto", "Same as the chat", f"now {mode_title(CONFIG['mode'])}")] + [
         (k, mode_title(k), "yours" if m.get("own") else "swears; brings the uncensored E2B" if k == "unhinged"
          else m["label"].partition(": ")[2]) for k, m in MODES.items()]
+    if not has_voice("caramel"):
+        picks["live_voice"] = [(v, n + (" (not here yet)" if v == "caramel" else ""), "Set up gets it" if v == "caramel" else h)
+                               for v, n, h in picks["live_voice"]]
     if not unhinged:
         picks["live_who"] = [c for c in picks["live_who"] if c[0] != "unhinged"]
     return picks
@@ -5436,7 +5534,7 @@ def live_args():
     return ["--who", who, "--llm", llm, "--voice", voice]
 
 
-def live_lacks(voice):
+def live_lacks(voice, ask=True):
     """What live talk can't start without on this PC, for you to read, else ""."""
     if not engine.llama():
         return ("live talk needs an NVIDIA card and llama.cpp: Set up in the settings gets it, or it's the CUDA 12 runtime of LM Studio or Bionic "
@@ -5446,18 +5544,9 @@ def live_lacks(voice):
     if not engine.libs():
         return ("live talk needs CUDA 12's libraries: unpack the cudart zip from llama.cpp's downloads "
                 "(cudart-llama-bin-win-cuda-12...) into your llama.cpp folder")
-    name, d = ("Caramel", CONFIG["caramel"]) if voice == "caramel" else ("Kokoro", CONFIG["kokoro"])
-    if voice != "caramel" and engine.kokoro():
-        return ""
-    try:
-        there = subprocess.run(wsl_bash(f"test -x {sh(d.rstrip('/') + '/.venv/bin/python')}"), stdin=subprocess.DEVNULL,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, creationflags=NO_WINDOW).returncode == 0
-    except subprocess.TimeoutExpired:
-        there = True                 # WSL is slow today: live talk finds out itself
-    except OSError:
-        there = False
-    return "" if there else (f"live talk speaks with {name}, which isn't set up yet: "
-                             + ("voice/README.md says how" if voice == "caramel" else "Set up in the settings gets it"))
+    kind = "caramel" if voice == "caramel" else "kokoro"
+    return "" if has_voice(kind, ask) else (f"live talk speaks with {kind.capitalize()}, which isn't here yet: Set up in the settings gets it"
+                                            + (", or pick Kokoro as its voice" if kind == "caramel" and has_voice("kokoro") else ""))
 
 
 SWITCHES = ("pet", "feel_voice", "stories", "game_mode", "memory", "laptop", "screen", "drawing", "draw_rewrite", "draw_open", "draw_free",
@@ -5467,7 +5556,7 @@ PRESET_INFO = {"smartest": ("Smart", "the cleverest everyday answers; slower to 
                "balanced": ("Balanced", "the everyday one: quick, with Caramel's natural voice", "Gemma E2B · Caramel female · accurate"),
                "quick": ("Fast", "short answers the moment you stop", "Gemma E2B · Lewis · instant, one line"),
                "unhinged": ("Unhinged", "a foul-mouthed gremlin that swears", "uncensored E2B · Kokoro Heart · Unhinged mode"),
-               "genius": ("Genius", "a big uncensored mad scientist; thinks first, 10-20 s", "Qwen4 35B-A3B · George · Mad genius mode")}
+               "genius": ("Genius", "a mad scientist with a big model; thinks first, 10-20 s", "your own big model · George · Mad genius mode")}
 STYLE_NAMES = {"careful": "Accurate", "quick": "Instant"}     # the settings window's Listening
 LENGTH_NAMES = {"line": "One line", "short": "Short", "auto": "Long when asked", "long": "Always full"}
 
@@ -5557,7 +5646,8 @@ class Settings:
         self.seen = -1e9          # the window's last poll: it's open while this is fresh
         self.goto = None          # a section for the open window to switch to
         self.fresh = 0            # goes up when Set up brought something: the page lists its choices again
-        self.installer = installer.Installer(self.chat_there, self.set_up, self.voice_there)
+        self.installer = installer.Installer(self.chat_there, self.set_up, self.voice_there, lambda: WSL_HAS and has_voice("caramel"))
+        threading.Thread(target=self.look_in_wsl, name="voices", daemon=True).start()
         self.thumbs = {}          # small copies of pictures, for the gallery and the chat
         me = self
 
@@ -5887,7 +5977,7 @@ class Settings:
         b = self.brain
         self.seen = time.monotonic()
         goto, self.goto = self.goto, None
-        return {"status": b.status, "goto": goto, "fresh": self.fresh, "color": state_color(b), "buddy_ok": b.buddy_ok, "on": b.on,
+        return {"testing": b.testing.locked(), "buddy_login": bool(buddy_login()), "status": b.status, "goto": goto, "fresh": self.fresh, "color": state_color(b), "buddy_ok": b.buddy_ok, "on": b.on,
                 "voice_lost": getattr({"caramel": b.voice, "kokoro": b.kokoro}.get(speech_kind()), "lost", ""), "speak": b.speak, "loaded": b.loaded, "loading": b.warming,
                 "buddy_url": CONFIG["buddy"], "server": CONFIG["server"], "genius_model": CONFIG["genius_model"],
                 "llama_dir": CONFIG["llama_dir"], "models_dir": CONFIG["models_dir"],
@@ -5918,9 +6008,7 @@ class Settings:
                 "persona_parts": {"eyes": personas.EYES, "colours": personas.COLOURS, "feels": personas.FEELS,
                                   "caramel": CARAMEL_VOICES, "kokoro": KOKORO_VOICES},
                 "models": safe(self.models),
-                "presets": [[k, *PRESET_INFO[k][:2], ("needs " + self.missing(PRESETS[k]["model"])
-                                                      if self.missing(PRESETS[k]["model"]) else PRESET_INFO[k][2])]
-                            for k in PRESETS],
+                "presets": [[k, *PRESET_INFO[k][:2], self.made_of(k)] for k in PRESETS],
                 "styles": [[k, v] for k, v in STYLE_NAMES.items()],
                 "draw_sizes": [["small", "512", "512×512: the quickest"], ["medium", "768", "768×768"],
                                ["large", "1024", "1024×1024: about twice medium's time"],
@@ -5929,7 +6017,7 @@ class Settings:
                 "draw_qualities": [["best", "Best", "8 steps"], ["fast", "Fast", "4 steps: about half the time, a little rougher"]],
                 "lengths": [[k, v] for k, v in LENGTH_NAMES.items()],
                 "advanced": ADVANCED,
-                "voices": ([[k, v, "Caramel: graphics card, the most natural"] for k, v in CARAMEL_VOICES.items()] +
+                "voices": ([[k, v, "Caramel: graphics card, the most natural" if has_voice("caramel") else "Caramel: not here yet, Set up gets it"] for k, v in CARAMEL_VOICES.items()] +
                            [[k, v, "Kokoro: quicker" + (" (graphics card)" if CONFIG["kokoro_device"] == "cuda" and not engine.kokoro() else " (CPU)")] for k, v in KOKORO_VOICES.items()] +
                            [[n, n.replace("Microsoft ", "").replace(" Desktop", ""), "Windows robot: instant"]
                             for n in robots]),
@@ -5941,6 +6029,18 @@ class Settings:
                 "use_apps": list(CONFIG["use_apps"]), "use_never": [a for a in CONFIG["open_apps"] if hands.NEVER_USE.search(a)],
                 "type_never": [a for a in CONFIG["open_apps"] if laptop.NEVER_TYPE.search(a)],
                 "installed_apps": sorted(laptop.start_apps(), key=str.lower)}
+
+    def made_of(self, name):
+        """What's in a preset, as things are on this PC: what it lacks, or who speaks until its voice is set up."""
+        p, info = PRESETS[name], PRESET_INFO[name][2]
+        if self.missing(p["model"]):
+            return "needs " + self.missing(p["model"])
+        if has_voice(p["kind"]):
+            return info
+        parts = info.split(" · ")
+        parts[1] = (("Kokoro" if has_voice("kokoro") else "a Windows voice") + " until you add "
+                    + p["kind"].capitalize() + " under Set up")
+        return " · ".join(parts)
 
     def models(self):
         """What can be picked: the recommended ones that are there, then every other model
@@ -5980,6 +6080,13 @@ class Settings:
             return "Buddy's own" if self.brain.lms.bionic_up() else ""
         return engine_name() if lm_studio() and next(engine.models(), None) else ""
 
+    def look_in_wsl(self):
+        """Once, at the start: which voices are in WSL. The page lists its choices again then."""
+        for kind in ("caramel", "kokoro"):
+            if not (engine.caramel() if kind == "caramel" else engine.kokoro()):
+                has_voice(kind, ask=True)
+        self.fresh += 1
+
     def voice_there(self):
         v = {"caramel": self.brain.voice, "kokoro": self.brain.kokoro}.get(speech_kind())
         return bool(v) and not v.lost
@@ -5995,8 +6102,13 @@ class Settings:
             b.poke.set()
             if getattr(b, "pet", None) and CONFIG["welcomed"]:       # you're done with the welcome, and maybe closed the window
                 b.pet.said("my brain's here! ask me something.")
-        elif speech_kind() not in ("caramel", "kokoro"):      # a Windows voice until now: the better one speaks
-            b.choose("voice", "bm_lewis")
+        elif part == "pictures":
+            save_setting("drawing", True)
+        else:
+            v = b.voice if part == "caramel" else b.kokoro
+            v.down, v.lost = -1e9, ""
+            if part == "caramel" or speech_kind() == "robot":      # the better one speaks
+                b.choose("voice", mode_voice(CONFIG["mode"], part if part == "caramel" else "kokoro"))
         self.fresh += 1
 
     def pick_folder(self):
@@ -6022,7 +6134,7 @@ class Settings:
 
     def set(self, key, value):
         b = self.brain
-        log.info("settings window: %s = %r", key, value)
+        log.info("settings window: %s = %r", key, value if key != "buddy_login" else "...")
         if key == "on":
             b.set_on(bool(value))
         elif key == "speak":
@@ -6056,6 +6168,13 @@ class Settings:
             if url and not re.match(r"^https?://[\w.-]+(:\d+)?$", url):
                 raise ValueError("an address like http://192.168.1.50 or http://buddy.local")
             b.set_buddy(url)
+        elif key == "buddy_login":
+            login = str(value or "").strip()
+            if login and not re.fullmatch(r"[^:\s]+:.+", login):
+                raise ValueError("its name and its password")
+            if login and b.buddy.refuses(login):
+                raise ValueError("the buddy says that's not its password: it's UPDATE_PASS in the secrets.h it was built with")
+            save_setting(key, login)
         elif key == "server":
             url = re.sub(r"/v1$", "", str(value or "").strip().rstrip("/"))
             if url and not re.match(r"^https?://[\w.-]+(:\d+)?(/[\w./-]*)?$", url):
@@ -6067,7 +6186,7 @@ class Settings:
             b.poke.set()
         elif key == "genius_model":
             f = str(value or "").strip().strip('"')
-            if not f.lower().endswith(".gguf") or not Path(f).expanduser().exists():
+            if f and (not f.lower().endswith(".gguf") or not Path(f).expanduser().exists()):
                 raise ValueError("the path of a .gguf file that's there")
             save_setting("genius_model", f)
             threading.Thread(target=b.lms.genius.stop, daemon=True).start()
@@ -6104,6 +6223,9 @@ class Settings:
                 raise ValueError(f"no such {key}")
             if key in ("voice", "speaker", "mic", "live_mic") and not isinstance(value, str):
                 raise ValueError(f"{key} is a name")
+            kind = {"voice": voice_kind(str(value)), "live_voice": "caramel" if value == "caramel" else "kokoro"}.get(key)
+            if not has_voice(kind):
+                raise ValueError(f"{kind.capitalize()} isn't here yet: Set up gets it")
             b.choose(key, value)
         else:
             raise ValueError("no such setting")
@@ -6178,8 +6300,8 @@ APP_BROWSERS = {"msedge.exe", "chrome.exe", "brave.exe", "vivaldi.exe", "chromiu
 
 
 def app_browser():
-    """A browser that can open an app window: Edge, else the default browser if it's
-    Chromium-based; None otherwise."""
+    """A browser that can open an app window: Edge, else a Chromium-based one, the default
+    browser first; None otherwise."""
     import shlex
     import winreg
 
@@ -6193,11 +6315,20 @@ def app_browser():
         p = reg(root, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe")
         if p and os.path.exists(p):
             return p
-    prog = reg(winreg.HKEY_CURRENT_USER,
-               r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice", "ProgId")
-    cmd = prog and (reg(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{prog}\shell\open\command") or
-                    reg(winreg.HKEY_LOCAL_MACHINE, rf"Software\Classes\{prog}\shell\open\command"))
-    if cmd:
+    cmds, http = [], r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http"
+    for choice in (r"UserChoiceLatest\ProgId", "UserChoice"):
+        prog = reg(winreg.HKEY_CURRENT_USER, rf"{http}\{choice}", "ProgId")
+        if prog:
+            cmds += [reg(root, rf"Software\Classes\{prog}\shell\open\command") for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE)]
+    # None picked, or one that can't: any other that's installed. In a new Windows account without Edge,
+    # Buddy opened as a tab although a Chromium browser was right there (2026-12-22).
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(root, r"Software\Clients\StartMenuInternet") as k:
+                cmds += [reg(k, winreg.EnumKey(k, i) + r"\shell\open\command") for i in range(winreg.QueryInfoKey(k)[0])]
+        except OSError:
+            pass
+    for cmd in filter(None, cmds):
         exe = shlex.split(cmd, posix=False)[0].strip('"')
         if os.path.basename(exe).lower() in APP_BROWSERS and os.path.exists(exe):
             return exe

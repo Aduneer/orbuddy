@@ -264,8 +264,9 @@ own. All of it goes into `~/.buddy`; the versions are fixed and each file is che
 Only the 6 GB case is measured; the rest of the advice follows from the files' sizes. Before it starts it checks the disk
 for what's left to download plus room to unpack; a stopped download carries on where it was, and llama.cpp has to start once
 before it counts as installed. Kokoro on Windows runs on the
-processor: first sound after ~0.5-0.7 s, the same as in WSL. For the graphics card or Caramel, run
-`../voice/kokoro_setup.sh --gpu` or `../voice/setup.sh` once in WSL.
+processor: first sound after ~0.5-0.7 s, the same as in WSL. With an NVIDIA card it also offers Caramel (our PyTorch version,
+`../voice/README.md`) and the pictures' engine and models. PyTorch is downloaded and unpacked by Buddy itself, so that
+carries on after a break too; one small calculation on the card has to work before Caramel counts as installed.
 Whisper downloads its model (464 MB for "small") the first time you talk to it.
 
 To start it with Windows, put the Buddy shortcut in `shell:startup`.
@@ -728,7 +729,8 @@ Three everyday one-click combinations of model, voice and style: **Smart** (E4B 
 Caramel female + Accurate), **Balanced** (E2B + Caramel female + Accurate), and
 **Fast** (E2B + Kokoro Lewis + Instant + One line; picking another preset after it goes back
 to Long when asked). A new install is Balanced
-with a Windows voice, since Caramel and Kokoro have to be installed first. Those voices are the presets' own; Unhinged and Genius bring their
+with a Windows voice, since Caramel and Kokoro have to be installed first. While Caramel isn't there, Smart and Balanced
+speak with Kokoro, and say so. Those voices are the presets' own; Unhinged and Genius bring their
 mode's. A mode switch afterwards brings that mode's voice on the same engine. The window shows "your
 own mix" when the settings match none of them.
 
@@ -738,8 +740,9 @@ actually swears; plain Gemma mostly won't. Same size as E2B: it loads through Bi
 sits beside a voice the same way (Caramel too, if you pick it). As clever as E2B, which isn't very (it made 15% of 240
 into 360).
 
-**Genius** (Qwen4 35B-A3B + Kokoro + the Genius style, and the Mad genius mode)
-is for fun: Qwen4 35B-A3B with its refusals taken out, at 2 bits (AD-IQ2_XS). It's a mixture of experts: 35B weights but only ~3B
+**Genius** (a big model of yours + Kokoro + the Genius style, and the Mad genius mode)
+is for fun, and greyed out until you pick a file under **Genius model file** in the settings. It was built and measured with
+Qwen4 35B-A3B at 2 bits (AD-IQ2_XS). That's a mixture of experts: 35B weights but only ~3B
 used per token, so it runs at ~30 tokens/s mostly from RAM. Two shards: the 12.7 GB model
 and Qwen4's 11.5 GB n-gram table, which is only looked up and stays on disk. It isn't
 Bionic's: the brain runs it on that same llama-server itself (`Genius`, port 18092,
@@ -750,8 +753,7 @@ CPU beside it (the card is full), which is fine: it speaks once the answer is wr
 said unasked. The Genius model listens like Accurate, but without the tools step for every question and
 without guessing ahead while you talk. While it works, the chat's "thinking..." shows
 how far along it is (loading, thinking, writing, with tokens and seconds). It stops
-after the keep-loaded time like the others. The model is in
-LM Studio's folder; **Genius model file** in the settings points at yours. It replaced Muse
+after the keep-loaded time like the others. It replaced Muse
 Glimmer 30B (dense, ~4.7 tokens/s, a minute an answer) on 2026-12-21.
 
 **Hard questions borrow the Genius.** With any other model, a hard question goes to the

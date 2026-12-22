@@ -1,61 +1,57 @@
-# The buddy's voice
+# The buddy's voices
 
-[Caramel-2](https://github.com/naklecha/caramel-2) (1.1B, Apache-2.0, English), the
-text-to-speech model, running in WSL on the laptop's NVIDIA GPU. Caramel is built for
-Apple's MLX on Macs; MLX's CUDA build runs it unchanged on an RTX 3060.
+Two of them, each behind a small HTTP server that only this computer can reach. The brain (`../brain/`) starts one when
+it has something to say and plays what comes back. After 10 minutes without a request it quits, and its memory is free again.
 
-`server.py` is a small HTTP server on 127.0.0.1:7861 that the brain (`../brain/`)
-starts through `wsl.exe` when it has something to say. It loads the model (~5 s, plus
-~10 s compiling GPU code), turns text into a WAV, and quits after 10 minutes without a
-request, so its ~3.5 GB of GPU memory comes back. The brain plays the WAV on the
-laptop's speakers. Only this computer can reach it.
+**Set up** in the app installs both on Windows itself. There's nothing to do here.
 
-Nothing piles up: each clip is written to `/tmp` (Caramel only writes files), read
-and deleted at once, and the brain plays it from memory.
+| | Kokoro-82M | Caramel-2 |
+|---|---|---|
+| sounds | natural, quick | the most natural, with feelings |
+| runs on | the processor | an NVIDIA card, about 3 GB of its memory |
+| download | 0.2 GB | 5.1 GB (half is PyTorch) |
+| where | `.buddy\kokoro` in your user folder | `.buddy\caramel` |
+| server | `kokoro_server.py`, port 7862 | `server.py`, port 7861 |
+| log | `brain/kokoro.log` | `brain/voice.log` |
 
-## Setup, once
+If Caramel doesn't start, Kokoro speaks for it, and if that isn't there either, a Windows voice.
 
-In WSL (tested on Arch, driver 621.47), with git and uv, from this folder:
+## Caramel on Windows
+
+[Caramel-2](https://github.com/naklecha/caramel-2) (1.1B, Apache 2.0, English) is by [Cloudy](https://cloudy.so), distilled
+from VoxCPM2 by OpenBMB. Its own code is for Apple's MLX. `caramel_torch.py` is that code rewritten for PyTorch, so it needs
+no Mac and no Linux: the same weights, and with the same noise the same words from the same voice (small differences in
+rounding add up, so a line's pace can differ a little). Its licence and notice are in `caramel/`.
+
+The slow part, imagining each 0.16 s of speech, is recorded once as a CUDA graph and then played back by the card as one job.
+Handed over piece by piece it managed 0.7x real time; like this it's 3.5x.
+
+Measured on a laptop's RTX 3060 (6 GB), at 10 steps:
+
+| | Windows (PyTorch) | WSL (MLX) |
+|---|---|---|
+| first sound from `/stream` | 0.2 s | 0.7-1.0 s |
+| speed | 3.5x real time | 1.4x, beside a chat model |
+| starting the server | 10-12 s | 16 s |
+| memory on the card | 2.9 GB | 3.5-3.9 GB |
+
+To try it by hand, while the server runs: `curl.exe -X POST localhost:7861/speak -d "{\"text\":\"hi!\"}" -o hi.wav`
+
+## In WSL instead
+
+For the original MLX version, or for Kokoro on the graphics card (a new sentence in 0.15-0.26 s instead of about 0.5 s).
+What Set up installed comes first: delete `.buddy\caramel` or `.buddy\kokoro` to use the one in WSL.
+
+1. In PowerShell as administrator: `wsl --install`, then restart. ([More on WSL](https://learn.microsoft.com/windows/wsl/install))
+   Any distribution will do; the driver is the one in Windows.
+2. In it, install [uv](https://docs.astral.sh/uv/getting-started/installation/), and git if it's missing.
+3. From this folder (`C:\` is `/mnt/c/` there):
 
 ```
-bash setup.sh
+bash kokoro_setup.sh --gpu     # Kokoro on the graphics card (~2.5 GB) in ~/kokoro
+bash setup.sh                  # Caramel-2 on MLX (~6.5 GB) in ~/caramel-2
 ```
 
-It puts Caramel in `~/caramel-2`: about 2.4 GB of model and 4 GB of Python packages,
-mostly CUDA libraries. MLX compiles some GPU code at run time and needs CUDA's header
-files, which WSL doesn't have; the script gathers them from NVIDIA's pip packages into
-`~/caramel-2/cuda-home`. Without that, it fails with "Can not find locations of CUDA
-headers".
-
-## Kokoro, the Fast preset's voice
-
-Without WSL: **Set up** in the app installs Kokoro on Windows itself, on the processor (first sound after 0.47-0.69 s,
-measured on the laptop below). This part is for the one in WSL, which can also use the graphics card.
-
-`kokoro_setup.sh` puts Kokoro-82M (kokoro-onnx, the int8 model, ~160 MB) in `~/kokoro`
-with its own Python 3.12; `kokoro_server.py` serves it on 127.0.0.1:7862, streaming a
-sentence (on the CPU, a clause) at a time with a light machine finish (`finish`, 0 to
-1). British male voices: George, Lewis, Daniel, Fable. The brain starts and stops it
-like Caramel; its log is `brain/kokoro.log`.
-
-On the graphics card (`--device cuda`, the brain's default `kokoro_device`) after
-`kokoro_setup.sh --gpu` adds onnxruntime-gpu with its CUDA and cuDNN libraries and the
-fp32 model (~2.5 GB in all): a new sentence of any length in 0.15-0.26 s, ~0.07 s for
-one it has made before; fp16 was ~1.7x slower (many of its steps fell back to the CPU).
-On the CPU (int8, 8 threads measured fastest): first sound ~0.3 s, a 4 s line in ~1.5 s.
-Without the GPU packages it falls back to the CPU by itself.
-
-## Measured (RTX 3060 Laptop)
-
-| | |
-|---|---|
-| a 4 s sentence, model loaded | ~2.5 s |
-| `/stream` (what the brain uses), 10 steps, Gemma loaded | first sound 0.7–1.0 s, 1.4x real time |
-| the same at 7 steps | first sound 0.5 s, 2.4x real time |
-| starting the server | ~16 s (26 s with Gemma already on the GPU) |
-| GPU memory | ~3.5 GB |
-
-It shares the GPU with Gemma: whichever loads second gets less of it, and both still
-work. `/stream` sends raw 16-bit 48 kHz pieces as they're made; its volume is the last
-line's (there's no whole line to measure yet). To try it by hand: `curl -X POST localhost:7861/speak -d '{"text":"hi!"}' -o hi.wav`
-while the server runs.
+Without `--gpu` Kokoro runs on the processor there too, and it falls back to that by itself. `setup.sh` also gathers CUDA's
+header files into `~/caramel-2/cuda-home`: MLX compiles some code as it runs, and fails with "Can not find locations of CUDA
+headers" without them. A distribution other than the default goes into `brain/config.json` as `wsl_distro`.

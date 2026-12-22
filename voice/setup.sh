@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Installs Caramel-2 for the buddy's voice in WSL (tested on Arch, RTX 3060
-# Laptop, driver 621.47). Needs git and uv. About 2.4 GB of model and 4 GB of
-# Python packages, mostly CUDA libraries, in ~/caramel-2.
+# Installs Caramel-2 (MLX) for the buddy's voice in WSL, on any distribution with an
+# NVIDIA card. Set up in the app installs it on Windows without this. Needs git and
+# uv. About 2.4 GB of model and 4 GB of Python packages, mostly CUDA libraries, in
+# ~/caramel-2.
 set -euo pipefail
 for need in git uv; do
   command -v $need >/dev/null || { echo "$need is missing (uv: https://docs.astral.sh/uv/getting-started/installation/)"; exit 1; }

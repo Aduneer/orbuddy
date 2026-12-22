@@ -101,6 +101,7 @@ input[type=text]{font:inherit;font-size:13.5px;color:var(--fg);background:var(--
 input[type=text]:focus{border-color:var(--acc)}
 .note{color:var(--acc2);font-size:13px}
 .note:empty{display:none}
+.note.lacks{color:#ffb38a;font-size:14px}
 .hero{display:flex;align-items:center;gap:16px;padding:14px 16px;margin-top:16px;border-radius:13px;border:1px solid rgba(180,140,255,.3);
  background:radial-gradient(120% 140% at 0% 0%,rgba(142,203,255,.12),transparent 60%),var(--card)}
 .hero>div{flex:1;min-width:0}.hero b{font-weight:600}
@@ -300,10 +301,14 @@ body.touring main,body.touring aside{margin-bottom:50px!important}
  <div class="group" id="su-models"><h3>Its model</h3><div class="tiles p" id="su-tiles"></div></div>
  <div class="group"><h3>Its voice</h3><div class="box">
   <div class="row flip" id="su-voice" data-s="kokoro voice" onclick="suVoice()"><div><b>Kokoro</b><span class="s" id="su-voicehelp"></span></div><span class="tog" id="t-suvoice"></span></div>
+  <div class="row flip" id="su-caramel" data-s="caramel voice natural feelings" onclick="suFlip('caramel')"><div><b>Caramel</b><span class="s" id="su-caramelhelp"></span></div><span class="tog" id="t-sucaramel"></span></div>
+ </div></div>
+ <div class="group" id="su-extra"><h3>Extras</h3><div class="box">
+  <div class="row flip" id="su-pictures" data-s="pictures images draw paint z-image" onclick="suFlip('pictures')"><div><b>Pictures</b><span class="s" id="su-pictureshelp"></span></div><span class="tog" id="t-supictures"></span></div>
  </div></div>
  <div class="hero row" id="su-go"><div style="flex:1"><b id="su-what"></b><span class="s" id="su-sub" style="display:block"></span>
    <div id="su-bar"><i></i></div></div><button class="go" id="su-btn" onclick="suGo()"></button></div>
- <div class="s" id="su-from">From their makers' own pages: <a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">llama.cpp</a> (MIT), <a href="https://huggingface.co/lmstudio-community/gemma-4-E2B-it-GGUF" target="_blank" rel="noopener">Gemma 4</a> and <a href="https://github.com/thewh1teagle/kokoro-onnx" target="_blank" rel="noopener">Kokoro</a> (Apache 2.0); the links open your browser. Everything goes into the folder .buddy in your user folder.</div>
+ <div class="s" id="su-from">From their makers' own pages: <a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">llama.cpp</a> (MIT), <a href="https://huggingface.co/lmstudio-community/gemma-4-E2B-it-GGUF" target="_blank" rel="noopener">Gemma 4</a> and <a href="https://github.com/thewh1teagle/kokoro-onnx" target="_blank" rel="noopener">Kokoro</a> (Apache 2.0), <a href="https://github.com/naklecha/caramel-2" target="_blank" rel="noopener">Caramel-2</a> by Cloudy (Apache 2.0) with <a href="https://pytorch.org" target="_blank" rel="noopener">PyTorch</a> (BSD), and for pictures <a href="https://github.com/leejet/stable-diffusion.cpp" target="_blank" rel="noopener">stable-diffusion.cpp</a> (MIT) with <a href="https://huggingface.co/Tongyi-MAI/Z-Image-Turbo" target="_blank" rel="noopener">Z-Image</a> (Apache 2.0); the links open your browser. Everything goes into the folder .buddy in your user folder.</div>
  </div></div>
  <div class="group" id="su-icon"><div class="box"><div class="row" data-s="desktop shortcut icon start"><div style="flex:1"><b>Desktop icon</b><span class="s">puts Buddy on your desktop, so you don’t need its folder to start it</span></div><button onclick="act('shortcut', 'putting Buddy on your desktop')">Add</button></div></div></div>
 </section>
@@ -324,6 +329,8 @@ body.touring main,body.touring aside{margin-bottom:50px!important}
  <div class="group"><h3>ESP32 buddy</h3><div class="box">
   <div class="row" data-s="esp32 buddy address url ip hardware device connect optional"><div><b>Buddy's address</b><span class="s" id="buddyhelp"></span></div>
    <input id="buddy" type="text" placeholder="none: the laptop is the buddy" spellcheck="false" autocomplete="off" onchange="set('buddy', this.value.trim())"></div>
+  <div class="row" id="blogin" data-s="buddy password login camera look microphone secrets"><div><b>Buddy's password</b><span class="s" id="bloginhelp"></span></div>
+   <span style="display:flex;gap:6px"><input id="bname" type="text" value="buddy" aria-label="Name" style="width:90px" spellcheck="false" autocomplete="off"><input id="bpass" type="password" aria-label="Password" placeholder="password" style="width:130px" autocomplete="new-password" onchange="if(this.value) set('buddy_login', $('bname').value.trim() + ':' + this.value); this.value = ''"></span></div>
  </div></div>
  <div class="group"><h3>Tools</h3><div class="box">
   <div class="row" data-s="lines idle write fresh"><div><b>Idle lines</b><span class="s">fresh things to say unasked (loads the model)</span></div><button onclick="act('write_lines','writing new lines (loads the model)')">Write new lines</button></div>
@@ -382,7 +389,7 @@ body.touring main,body.touring aside{margin-bottom:50px!important}
  <div class="group"><div class="box">
   <div class="row" data-s="who speaks caramel kokoro windows robot tts"><div><b>Voice</b><span class="s">each mode brings the one that suits it; pick any other you like, until the next mode or preset</span></div><select id="voice" onchange="set('voice',this.value)"></select></div>
   <div class="row flip" data-s="feelings tone emotion happy excited" onclick="flip('feel_voice')"><div><b>Feelings in the voice</b><span class="s" id="feelhelp">happy, excited, serious tones</span></div><span class="tog" id="t-feel_voice"></span></div>
-  <div class="row" data-s="test hear try sample"><div><b>Test the voice</b><span class="s">speaks one line out loud</span></div><button onclick="act('test_voice','speaking a test line')">Test</button></div>
+  <div class="row" data-s="test hear try sample"><div><b>Test the voice</b><span class="s">speaks one line out loud</span></div><button id="testv" onclick="act('test_voice','speaking a test line')">Test</button></div>
  </div><div class="note" id="voicest" style="margin-top:6px"></div></div>
  <div class="group"><h3>Devices</h3><div class="box">
   <div class="row" data-s="speaker output headphones device"><div><b>Speaker</b><span class="s">where it talks</span></div><select id="speaker" onchange="set('speaker',this.value)"></select></div>
@@ -395,6 +402,7 @@ body.touring main,body.touring aside{margin-bottom:50px!important}
  <div class="hero row" data-s="start stop window">
   <div><b>A real-time conversation at the laptop</b><span class="s" style="display:block">It guesses how your sentence ends while you talk (or type) and answers the moment you stop. It frees the graphics card while it runs.</span>
    <div class="note" id="livest" style="margin-top:6px"></div></div>
+  <button id="livesu" style="display:none" onclick="show('setup')">Set up</button>
   <button id="live" class="go" onclick="liveBtn()">Start (opens a window)</button>
  </div>
  <div class="group"><h3>When it starts</h3><div class="box">
@@ -670,10 +678,13 @@ const TRY = [['Tell me something I don\u2019t know', 'or ask it anything'], ['Se
 $('help-say').innerHTML = TRY.map(([a,b]) => `<div class="row"><div><b>${esc(a)}</b><span class="s">${esc(b)}</span></div></div>`).join('');
 // ── Set up: what this PC is, the model that suits it, one button. ──
 let suPick = null, suSay = true;
+const suMore = {caramel: null, pictures: false};      // null: on where it fits
+const suWants = k => suMore[k] ?? !!S.setup[k + '_fits'];
+function suFlip(k){ if(S && S.setup.nvidia && !S.setup.busy && !S.setup[k]){ suMore[k] = !suWants(k); setup() } }
 const gb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB';
 const SU = {e2b: ['Gemma 4 E2B', 'quick, and good for everyday questions'], e4b: ['Gemma 4 E4B', 'smarter, slower, wants about 8 GB on the card']};
 function suVoice(){ if(S && !S.setup.busy && !S.setup.voice){ suSay = !suSay; setup() } }
-function suParts(){ const u = S.setup; return [...(!u.chat || suPick ? ['chat'] : []), ...(suSay && !u.voice ? ['voice'] : [])] }
+function suParts(){ const u = S.setup; return [...(!u.chat || suPick ? ['chat'] : []), ...(suSay && !u.voice ? ['voice'] : []), ...Object.keys(suMore).filter(k => u.nvidia && !u[k] && suWants(k))] }
 function suGo(){
   if(!S) return;
   if(S.setup.busy) post('/api/setup', {stop: true});
@@ -692,7 +703,13 @@ function setup(){
     b.classList.toggle('on', k === cur); b.querySelector('.c').textContent = (k === u.advice[0] ? 'Suggested for this PC \u00b7 ' : '') + (n ? gb(n) + ' to download' : 'already here') });
   tog('suvoice', u.voice || suSay);
   $('su-voicehelp').textContent = u.voice ? 'ready' : 'a natural voice, on the processor (' + gb(u.voice_bytes) + '). Without it, a Windows voice speaks';
-  const sum = (parts.includes('chat') ? u.chat_bytes[cur] || 0 : 0) + (parts.includes('voice') ? u.voice_bytes : 0);
+  $('su-extra').style.display = $('su-caramel').style.display = u.nvidia ? '' : 'none';
+  for(const k in suMore) tog('su' + k, u[k] || suWants(k));
+  $('su-caramelhelp').textContent = u.caramel ? 'ready' : 'the most natural one, with feelings: the voice of the welcome. On the graphics card (' + gb(u.caramel_bytes) + ')'
+    + (u.caramel_fits ? '. It comes last, so you can chat meanwhile' : '. It wants 6 GB there: too tight on this PC');
+  $('su-pictureshelp').textContent = u.pictures ? 'ready: ask for one in the chat, or type /draw' : 'it draws what you ask for (' + gb(u.pictures_bytes) + ')'
+    + (u.pictures_fit ? '' : '. It wants 6 GB on the card and 16 GB of RAM: too tight on this PC');
+  const sum = ['caramel', 'pictures'].reduce((n, k) => n + (parts.includes(k) ? u[k + '_bytes'] : 0), 0) + (parts.includes('chat') ? u.chat_bytes[cur] || 0 : 0) + (parts.includes('voice') ? u.voice_bytes : 0);
   $('su-what').textContent = u.busy ? (u.doing || 'working').replace(/^./, c => c.toUpperCase()) + '\u2026' : u.error ? 'That didn\u2019t work' : parts.length ? (u.chat ? 'Add it' : 'Set me up') : 'All set';
   $('su-sub').textContent = u.busy ? `${gb(u.done)} of ${gb(u.total)}` + (u.left_s ? u.left_s < 90 ? ', about a minute left' : `, about ${Math.round(u.left_s / 60)} minutes left` : '') + '. You can close this window; it carries on.'
     : u.error || (parts.length ? sum ? gb(sum) + ' to download' : 'it\u2019s all on this PC already: nothing to download' : 'say hello in the chat');
@@ -794,10 +811,12 @@ function render(){
   const ins = [['', "The buddy's own mic"]].concat(O.inputs.map(n => [n, n]));
   fill('mic', ins, O.inputs.find(n => c.mic && n.toLowerCase().includes(c.mic.toLowerCase())) || '');
   $('voicest').textContent = S.voice_lost || '';
+  $('testv').disabled = !!S.testing; $('testv').textContent = S.testing ? 'Playing\u2026' : 'Test';
   const L = S.live, lb = $('live');
   lb.textContent = L.on ? 'Stop live talk' : 'Start (opens a window)';
-  lb.classList.toggle('stop', L.on);
-  $('livest').textContent = L.error ? L.error : L.ready ? 'Running. Its window: ' + L.url
+  lb.classList.toggle('stop', L.on); lb.disabled = !!L.lacks; $('livesu').style.display = L.lacks ? '' : 'none';
+  $('livest').classList.toggle('lacks', !!L.lacks);
+  $('livest').textContent = L.lacks ? L.lacks[0].toUpperCase() + L.lacks.slice(1) + '.' : L.error ? L.error : L.ready ? 'Running. Its window: ' + L.url
     : L.on ? 'Starting: freeing the card, loading the model, Whisper and the voice (~30 s)\u2026' : '';
   fill('live_mic', [['', "Windows' default mic"]].concat(O.inputs.map(n => [n, n])), O.live_mic || '');
   for(const k of ['live_who', 'live_model', 'live_voice']){
@@ -827,6 +846,9 @@ function render(){
   if(document.activeElement !== $('buddy')) $('buddy').value = S.buddy_url || '';
   $('buddyhelp').textContent = !S.buddy_url ? 'optional: without one, the laptop is the buddy (the chat, timers, the voice)'
     : S.buddy_ok ? 'connected' : 'not found: the laptop is the buddy until it answers (it looks every 20 s)';
+  $('blogin').style.display = S.buddy_url ? '' : 'none';
+  $('bloginhelp').textContent = S.buddy_login ? 'there: its camera and microphone work. Type another to change it'
+    : 'its camera and microphone want it: UPDATE_USER and UPDATE_PASS in the secrets.h it was built with';
   $('nav-buddy').classList.toggle('hide', !S.buddy_url);
   if($('p-buddy').classList.contains('cur')) buddyFrame();
   if($('p-drawing').classList.contains('cur')) images();

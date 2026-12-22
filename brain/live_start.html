@@ -49,6 +49,7 @@ button:disabled{opacity:.5;cursor:default}
 .pick select{font:inherit;font-size:13px;color:var(--fg);background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08);
   border-radius:12px;padding:7px 10px;width:100%;min-width:0}
 .pick select option{background:#15161c}
+#lacks{display:none;margin:0 0 14px;padding:11px 14px;border-radius:12px;background:rgba(255,160,110,.12);border:1px solid rgba(255,160,110,.4);color:#ffc7a3;font-size:14px;line-height:1.45}
 #hint{font-size:12.5px;color:var(--mut);min-height:18px;margin:-8px 0 16px}
 .busy .picks{opacity:.45;pointer-events:none}
 small{display:block;color:#6d7380;font-size:12px;margin-top:18px}
@@ -62,6 +63,7 @@ small{display:block;color:#6d7380;font-size:12px;margin-top:18px}
  <p>Talk to it in real time: it guesses how your sentence ends while you speak and answers the moment you stop. It uses the laptop's microphone and speaker, and the whole graphics card while it runs.</p>
  <div class="picks" id="picks"></div>
  <div id="hint"></div>
+ <div id="lacks"></div>
  <button id="go" onclick="start()">Start live talk</button>
  <div class="bar"><i></i></div>
  <div id="st"></div>
@@ -104,15 +106,24 @@ function drawPicks(){
   $('picks').innerHTML = h;
   const unhinged = C.live_who === 'unhinged' || (C.live_who === 'auto' && C.mode === 'unhinged');
   $('hint').textContent = unhinged ? 'Unhinged: the uncensored E2B' + (C.live_voice === 'caramel' ? ', in Caramel\u2019s voice' : ', in Kokoro\u2019s voice')
-    : !C.live_model ? 'It needs a model: get Gemma 4 E2B under Set up in the settings, or in LM Studio' + (models.length ? ', or pick one of yours' : '')
+    : !C.live_model ? ''
     : C.live_voice === 'caramel' && C.live_model === 'e4b' && !e2b ? 'Caramel needs Gemma E2B beside it: Kokoro speaks until that\u2019s downloaded'
     : C.live_voice === 'caramel' && C.live_model === 'e4b' ? 'Caramel brings E2B: there\u2019s no room for it beside E4B'
     : (O.live_picks.live_who.find(p => p[0] === C.live_who) || [,,''])[2];
 }
+// Something's missing: the button is grey and says so, before anyone presses it.
+function lacks(why){
+  $('go').disabled = !!why; $('card').classList.remove('busy');
+  $('lacks').style.display = why ? 'block' : 'none'; $('lacks').textContent = why ? why[0].toUpperCase() + why.slice(1) + '.' : '';
+}
+async function look(){ try{ const L = await state(); if(!L.on) lacks(L.lacks) }catch(e){} }
+setInterval(() => { if(!$('card').classList.contains('busy')) look() }, 3000);
 async function pick(k, v){
   if(k === 'live_mic') O.live_mic = v; else C[k] = v;
   drawPicks();
-  try{ await post('/api/set', {key: k, value: v}) }catch(e){ $('st').textContent = 'couldn\u2019t save that: ' + e.message }
+  try{ await post('/api/set', {key: k, value: v}) }
+  catch(e){ let m = e.message; try{ m = JSON.parse(m).error }catch(_){} $('st').textContent = m; loadPicks() }
+  look();
 }
 async function state(){ return (await (await fetch('/api/state', {cache: 'no-store'})).json()).live }
 async function start(){
@@ -129,12 +140,13 @@ async function wait(){
   let L;
   try{ L = await state() }catch(e){ setTimeout(wait, 1000); return }
   if(L.ready){ $('st').textContent = 'ready'; location.href = L.url; return }
+  if(L.lacks && !L.on){ lacks(L.lacks); return }
   if(L.error){ $('st').textContent = L.error; $('go').disabled = false; $('card').classList.remove('busy'); return }
   const s = Math.floor((Date.now() - t0) / 1000);
   $('st').textContent = steps[Math.min(steps.length - 1, Math.floor(s / 7))] + '\u2026 ' + s + ' s';
   setTimeout(wait, 700);
 }
-loadPicks();
+loadPicks(); look();
 // Already starting (from the tray, say): wait for it with no click.
 state().then(L => { if(L.on){ $('go').disabled = true; $('card').classList.add('busy'); t0 = Date.now(); wait() } }).catch(() => {});
 
