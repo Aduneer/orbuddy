@@ -353,6 +353,32 @@ class Voices(Case):
             self.assertEqual(t.state()["lacks"], "")
 
 
+class LiveVoices(Case):
+    def args(self, voice, who="winston", have=("e2b", "e4b"), model="e2b"):
+        picks = {"live_who": [("auto",), ("winston",), ("normal",)], "live_model": [(m,) for m in have]}
+        bb.CONFIG.update(live_voice=voice, live_who=who, live_model=model)
+        with mock.patch.object(bb, "live_picks", return_value=picks):
+            return bb.live_args()[4:]
+
+    def test_a_voice_of_your_choice(self):
+        """Voice said "Kokoro" and meant the personality's own; you couldn't pick one (2026-12-22)."""
+        self.assertEqual(self.args("lewis"), ["--voice", "lewis"])
+        self.assertEqual(self.args("caramel"), ["--voice", "caramel"])
+        self.assertEqual(self.args("af_heart"), ["--voice", "lewis", "--speaker", "af_heart"])
+        self.assertEqual(self.args("caramel-2-male"), ["--voice", "caramel", "--speaker", "caramel-2-male"])
+        self.assertEqual(self.args("caramel-2-male", have=("e4b",), model="e4b"), ["--voice", "lewis"])     # no room: Kokoro, its own
+
+    def test_who_speaks(self):
+        import live_talk as lt
+        self.addCleanup(lt.CTRL.update, dict(lt.CTRL))
+        self.addCleanup(lt.SPEAKER_IS.__setitem__, 0, "")
+        for who, speaker, kokoro, caramel in (("winston", "", "bm_lewis", "caramel-2-male"), ("winston", "af_heart", "af_heart", "caramel-2-male"),
+                                              ("normal", "", "af_heart", "caramel-2-female"), ("normal", "caramel-2-male", "af_heart", "caramel-2-male")):
+            lt.CTRL["who"], lt.SPEAKER_IS[0] = who, speaker
+            self.assertEqual((lt.kokoro_voice()["voice"], lt.caramel_voice()), (kokoro, caramel))
+            self.assertEqual(lt.kokoro_name(who), kokoro[3:].capitalize())
+
+
 class Bits(Case):
     def test_live_talk_writes_into_notepad(self):
         import live_talk as lt

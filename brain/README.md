@@ -203,7 +203,7 @@ the setting and highlights it. The sections:
 - **Voice**: **Voice** (Caramel female or male, a Kokoro voice, or a Windows robot),
   **Feelings in the voice** (Caramel only), **Test the voice**, **Speaker** and
   **Microphone** (the buddy's mic or a laptop input, see below);
-- **Live talk**: the start button and who, model, voice and mic it starts with;
+- **Live talk**: the start button and the personality, model, voice and mic it starts with;
 - **Memory**: its switch and folder, what it knows about you (add or remove facts) and
   the diary's last days;
 - **Images**: a box to make one from your exact subject, the pictures so far, and how
@@ -323,7 +323,7 @@ them, for example `{"gpu": "off"}` to keep the model off the graphics card:
 | `mic` | `""` | what hears you: `""` the buddy's mic, or a laptop input by name (settings: Microphone) |
 | `live_who` | `auto` | live talk's character: `auto` (the mode the chat is in) or any mode's name |
 | `live_model` | `e4b` | live talk's model, `e4b` or `e2b` (Unhinged always brings the uncensored E2B) |
-| `live_voice` | `lewis` | live talk's voice, `lewis` (Kokoro) or `caramel` (which brings E2B) |
+| `live_voice` | `lewis` | live talk's voice: `lewis` (Kokoro) or `caramel` (which brings E2B) for each personality's own, or one voice for all of them, like `af_heart` or `caramel-2-male` |
 | `drawing` | `true` | "draw me a...": real pictures with Z-Image Turbo (settings: Drawing) |
 | `draw_size` | `medium` | `small` 512, `medium` 768, `large` 1024, `wide` 1024×576, `tall` 576×1024; live talk at most 768 |
 | `draw_quality` | `best` | `best` 8 steps, `fast` 4 (about half the time) |

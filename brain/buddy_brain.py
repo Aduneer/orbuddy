@@ -5480,9 +5480,17 @@ LIVE_PICKS = {
     "live_who": [("auto", "Auto", "the personality you have in the chat")],     # live_picks adds them all
     "live_model": [("e4b", "Gemma E4B", "smarter, ~1 s slower to answer"),
                    ("e2b", "Gemma E2B", "fastest; the only one with room for Caramel")],
-    "live_voice": [("lewis", "Kokoro", "each personality's own voice; starts at once"),
-                   ("caramel", "Caramel", "more natural, with feelings; brings E2B")],
+    # "lewis" and "caramel": the personality's own voice there (the page adds which: live_own).
+    "live_voice": [("lewis", "Its own", "changes with the personality; on the processor, starts at once"),
+                   *((k, v, "for every personality; on the processor, starts at once") for k, v in KOKORO_VOICES.items()),
+                   ("caramel", "Its own", "changes with the personality; the most natural, and brings E2B"),
+                   *((k, v.split(", ")[1].capitalize(), "for every personality; the most natural, and brings E2B") for k, v in CARAMEL_VOICES.items())],
 }
+
+
+def live_kind(voice):
+    """The engine behind one of live talk's voices."""
+    return "caramel" if voice.startswith("caramel") else "kokoro"
 
 
 LIVE_FILES = {"e4b": "gemma-4-E4B-it-Q4_K_M.gguf", "e2b": "gemma-4-E2B-it-Q4_K_M.gguf"}
@@ -5502,13 +5510,13 @@ def live_picks():
         (str(f), re.sub(r"\.gguf$", "", n), f"yours, {f.stat().st_size / 2**30:.1f} GB: it has to fit on the card with ~1.5 GB to spare")
         for n, f in files.items() if n not in ours and "ultra-uncensored-heretic" not in n]
     if LIVE_FILES["e2b"] not in files:
-        picks["live_voice"] = [(v, n, "needs Gemma E2B beside it: Kokoro speaks until that's downloaded" if v == "caramel" else h)
+        picks["live_voice"] = [(v, n, "needs Gemma E2B beside it: Kokoro speaks until that's downloaded" if live_kind(v) == "caramel" else h)
                                for v, n, h in picks["live_voice"]]
     picks["live_who"] = [("auto", "Same as the chat", f"now {mode_title(CONFIG['mode'])}")] + [
         (k, mode_title(k), "yours" if m.get("own") else "swears; brings the uncensored E2B" if k == "unhinged"
          else m["label"].partition(": ")[2]) for k, m in MODES.items()]
     if not has_voice("caramel"):
-        picks["live_voice"] = [(v, n + (" (not here yet)" if v == "caramel" else ""), "Set up gets it" if v == "caramel" else h)
+        picks["live_voice"] = [(v, n + (" (not here yet)" if live_kind(v) == "caramel" else ""), "Set up gets it" if live_kind(v) == "caramel" else h)
                                for v, n, h in picks["live_voice"]]
     if not unhinged:
         picks["live_who"] = [c for c in picks["live_who"] if c[0] != "unhinged"]
@@ -5531,7 +5539,8 @@ def live_args():
         who = CONFIG["mode"]
     if who not in [c[0] for c in picks["live_who"]]:
         who = "winston"          # one of yours, deleted since; or Unhinged without its model
-    llm, voice = live_model(picks), CONFIG["live_voice"]
+    llm, pick = live_model(picks), CONFIG["live_voice"]
+    voice = "caramel" if live_kind(pick) == "caramel" else "lewis"
     if who == "unhinged":
         llm = llm or "e2b"       # it brings its own
     elif not llm:
@@ -5540,7 +5549,8 @@ def live_args():
                          + (", or pick one of yours under Model" if picks["live_model"] else ""))
     elif voice == "caramel" and llm == "e4b":        # live talk refuses Caramel beside E4B: 5.8 of 6 GB already with E2B
         llm, voice = ("e2b", voice) if "e2b" in [c[0] for c in picks["live_model"]] else (llm, "lewis")
-    return ["--who", who, "--llm", llm, "--voice", voice]
+    named = pick in (KOKORO_VOICES if voice == "lewis" else CARAMEL_VOICES)      # not for Kokoro standing in for Caramel
+    return ["--who", who, "--llm", llm, "--voice", voice] + (["--speaker", pick] if named else [])
 
 
 def live_lacks(voice, ask=True):
@@ -6033,6 +6043,8 @@ class Settings:
                 "outputs": outs, "speaker": chosen_device(outs, CONFIG["speaker"]),
                 "live_mic": chosen_device(ins, CONFIG["live_mic"]),
                 "live_picks": {k: [list(c) for c in v] for k, v in live_picks().items()}, "live_model": live_model(),
+                "live_own": {k: [KOKORO_VOICES.get(m["kokoro"], m["kokoro"]).split(",")[0], CARAMEL_VOICES.get(m["caramel"], "").split(", ")[-1]]
+                             for k, m in MODES.items()},
                 "inputs": ins, "mic": chosen_device(ins, CONFIG["mic"]),
                 "open_apps": list(CONFIG["open_apps"]), "type_apps": list(CONFIG["type_apps"]),
                 "use_apps": list(CONFIG["use_apps"]), "use_never": [a for a in CONFIG["open_apps"] if hands.NEVER_USE.search(a)],
@@ -6232,7 +6244,7 @@ class Settings:
                 raise ValueError(f"no such {key}")
             if key in ("voice", "speaker", "mic", "live_mic") and not isinstance(value, str):
                 raise ValueError(f"{key} is a name")
-            kind = {"voice": voice_kind(str(value)), "live_voice": "caramel" if value == "caramel" else "kokoro"}.get(key)
+            kind = {"voice": voice_kind(str(value)), "live_voice": live_kind(str(value))}.get(key)
             if not has_voice(kind):
                 raise ValueError(f"{kind.capitalize()} isn't here yet: Set up gets it")
             b.choose(key, value)

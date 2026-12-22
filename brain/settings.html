@@ -406,7 +406,7 @@ body.touring main,body.touring aside{margin-bottom:50px!important}
   <button id="live" class="go" onclick="liveBtn()">Start (opens a window)</button>
  </div>
  <div class="group"><h3>When it starts</h3><div class="box">
-  <div class="row" data-s="live who character winston unhinged yours"><div><b>Who</b><span class="s" id="h-live_who"></span></div><select id="live_who" onchange="set('live_who', this.value)"></select></div>
+  <div class="row" data-s="live who character winston unhinged yours"><div><b>Personality</b><span class="s" id="h-live_who"></span></div><select id="live_who" onchange="set('live_who', this.value)"></select></div>
   <div class="row" data-s="live model gemma e4b e2b"><div><b>Model</b><span class="s" id="h-live_model"></span></div><select id="live_model" onchange="set('live_model', this.value)"></select></div>
   <div class="row" data-s="live voice kokoro caramel lewis heart"><div><b>Voice</b><span class="s" id="h-live_voice"></span></div><select id="live_voice" onchange="set('live_voice', this.value)"></select></div>
   <div class="row" data-s="live mic microphone headset"><div><b>Microphone</b><span class="s">open the whole time it runs</span></div><select id="live_mic" onchange="set('live_mic', this.value)"></select></div>
@@ -656,6 +656,14 @@ function fill(id, items, cur){        // a select's options, keeping focus and g
   if(el.dataset.h !== h){ el.innerHTML = h; el.dataset.h = h }
   el.value = cur;
 }
+// Live talk's voices, grouped by engine; "its own" says whose that is.
+function liveVoices(O, c){
+  const own = (O.live_own || {})[c.live_who === 'auto' ? c.mode : c.live_who] || [];
+  return ((O.live_picks || {}).live_voice || []).map(([v,n,h]) => {
+    const car = /^caramel/.test(v), o = v === 'lewis' ? own[0] : v === 'caramel' ? own[1] : '';
+    return [v, (car ? 'Caramel: ' : 'Kokoro: ') + (o ? n.replace('Its own', 'auto (' + o + ')') : car ? n.toLowerCase() : n), h, car ? 'Caramel' : 'Kokoro'];
+  });
+}
 // The Advanced pane, from the brain's own list (ADVANCED): the same list checks the values.
 function advanced(){
   const el = $('advanced');
@@ -820,17 +828,17 @@ function render(){
     : L.on ? 'Starting: freeing the card, loading the model, Whisper and the voice (~30 s)\u2026' : '';
   fill('live_mic', [['', "Windows' default mic"]].concat(O.inputs.map(n => [n, n])), O.live_mic || '');
   for(const k of ['live_who', 'live_model', 'live_voice']){
-    const picks = (O.live_picks || {})[k] || [], cur = k === 'live_model' && !picks.some(p => p[0] === c[k]) ? O.live_model || '' : c[k];
+    const picks = k === 'live_voice' ? liveVoices(O, c) : (O.live_picks || {})[k] || [], cur = k === 'live_model' && !picks.some(p => p[0] === c[k]) ? O.live_model || '' : c[k];
     let help = (picks.find(p => p[0] === cur) || [])[2] || '';
     // A choice something else makes for it shows as the only one, greyed: listing E4B
     // beside "the uncensored E2B, for Unhinged" made no sense (2026-12-21).
     let forced = null;
     if(k === 'live_model' && (c.live_who === 'unhinged' || (c.live_who === 'auto' && c.mode === 'unhinged')))
       forced = ['e2b-u', 'Uncensored E2B', "Unhinged brings its own model"];
-    else if(k === 'live_model' && c.live_voice === 'caramel' && cur === 'e4b' && picks.some(p => p[0] === 'e2b'))
+    else if(k === 'live_model' && /^caramel/.test(c.live_voice) && cur === 'e4b' && picks.some(p => p[0] === 'e2b'))
       forced = ['e2b', 'Gemma E2B', 'Caramel only has room beside E2B'];
     if(forced){ fill(k, [[forced[0], forced[1]]], forced[0]); help = forced[2] }
-    else fill(k, (k === 'live_model' && !cur ? [['', picks.length ? 'Pick one' : 'None yet']] : []).concat(picks.map(([v,n]) => [v,n])), cur);
+    else fill(k, (k === 'live_model' && !cur ? [['', picks.length ? 'Pick one' : 'None yet']] : []).concat(picks.map(([v,n,,g]) => g ? [v,n,g] : [v,n])), cur);
     if(k === 'live_model' && !cur && !forced) help = 'get Gemma 4 E2B under Set up, or in LM Studio' + (picks.length ? ', or pick one of yours' : '');
     $(k).disabled = !!forced;
     $('h-'+k).textContent = help;

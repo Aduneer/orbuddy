@@ -160,24 +160,24 @@ CTRL = {"voice": "caramel", "mute": False, "mic": True, "switching": "", "model"
         "whos": [[k, bb.mode_title(k)] for k in WHO]}
 MODEL_NAME = {"e2b": "Gemma 4 E2B", "e4b": "Gemma 4 E4B", "e2b-u": "Gemma 4 E2B uncensored"}
 ENGINES = {}          # name: (the brain's voice object, whether we started it)
-CARAMEL_VOICE = "caramel-2-female"
+SPEAKER_IS = [""]     # one voice for whoever it is (--speaker); "" = each personality's own
 LEWIS = {"voice": "bm_lewis", "finish": 0.6, "speed": 1.05}     # the brain's Winston mode on Kokoro
 
 
 def kokoro_voice():
-    """The Kokoro voice of who it is: Lewis for Winston, the mode's own otherwise."""
-    if CTRL["who"] == "winston":
-        return LEWIS
+    """The Kokoro voice that speaks: yours (--speaker), else that of who it is."""
     m = bb.MODES[CTRL["who"]]
-    return {"voice": m["kokoro"], "finish": m.get("finish", 0.6), "speed": m.get("speed", 1.05)}
+    v = LEWIS if CTRL["who"] == "winston" else {"voice": m["kokoro"], "finish": m.get("finish", 0.6), "speed": m.get("speed", 1.05)}
+    return dict(v, voice=SPEAKER_IS[0]) if bb.voice_kind(SPEAKER_IS[0]) == "kokoro" else v
 
 
 def kokoro_name(who):
-    return "Lewis" if who == "winston" else bb.MODES[who]["kokoro"].split("_")[1].capitalize()
+    v = SPEAKER_IS[0] if bb.voice_kind(SPEAKER_IS[0]) == "kokoro" else "bm_lewis" if who == "winston" else bb.MODES[who]["kokoro"]
+    return v.split("_")[1].capitalize()
 
 
 def caramel_voice():
-    return CARAMEL_VOICE if CTRL["who"] == "winston" else bb.MODES[CTRL["who"]]["caramel"]
+    return SPEAKER_IS[0] if bb.voice_kind(SPEAKER_IS[0]) == "caramel" else bb.MODES[CTRL["who"]]["caramel"]
 
 
 def now():
@@ -2362,6 +2362,7 @@ def main():
     # Lewis: Kokoro on the CPU. Caramel starts ~0.5 s sooner but holds 3.9 GB of the card,
     # and beside Whisper and Gemma it froze a turn for 36 s; Lewis never did.
     ap.add_argument("--voice", default="lewis", choices=["caramel", "lewis"])
+    ap.add_argument("--speaker", default="", choices=["", *bb.KOKORO_VOICES, *bb.CARAMEL_VOICES], help="one voice, whoever it is; else each one's own")
     ap.add_argument("--who", default="winston", choices=WHO, help="who it is: unhinged brings the uncensored E2B")
     ap.add_argument("--no-prerender", action="store_true", help="Lewis: don't render likely lines ahead")
     ap.add_argument("--no-hello", action="store_true", help="don't greet you when the page opens")
@@ -2390,9 +2391,10 @@ def main():
         if HISTORY:
             say(f"remembering {len(HISTORY)} turns from last time ({MEMORY_FILE.name})")
     say(f"starting the model, the voice ({args.voice}) and Whisper")
+    SPEAKER_IS[0] = args.speaker
+    CTRL["kokoro_name"] = kokoro_name(args.who)
     if args.who != "winston":
         CTRL["who"] = args.who
-        CTRL["kokoro_name"] = kokoro_name(args.who)
         ACKS[:] = ACKS_OF.get(args.who, YOUR_ACKS)
         if args.who == "unhinged":
             args.llm = "e2b-u"

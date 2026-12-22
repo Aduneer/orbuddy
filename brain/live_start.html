@@ -73,7 +73,7 @@ small{display:block;color:#6d7380;font-size:12px;margin-top:18px}
 const TOKEN = "{{TOKEN}}", $ = i => document.getElementById(i);
 const steps = ['freeing the graphics card', 'loading Gemma', 'loading Whisper', 'warming up the voice', 'nearly there'];
 let t0 = 0, O = null, C = {};
-const NAMES = {live_who: 'Who', live_model: 'Model', live_voice: 'Voice'};
+const NAMES = {live_who: 'Personality', live_model: 'Model', live_voice: 'Voice'};
 async function post(path, body){
   const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Token': TOKEN}, body: JSON.stringify(body)});
   if(!r.ok) throw new Error(await r.text());
@@ -92,6 +92,13 @@ function drawPicks(){
   const models = O.live_picks.live_model, e2b = models.some(p => p[0] === 'e2b');
   if(!models.some(p => p[0] === C.live_model)) C.live_model = O.live_model || '';      // it runs the one that's there
   for(const k of ['live_who', 'live_model', 'live_voice']){
+    if(k === 'live_voice'){
+      const own = O.live_own[C.live_who === 'auto' ? C.mode : C.live_who] || [], opt = car => `<optgroup label="${car ? 'Caramel' : 'Kokoro'}">` +
+        O.live_picks[k].filter(([v]) => /^caramel/.test(v) === car).map(([v,n]) => { const o = v === 'lewis' ? own[0] : v === 'caramel' ? own[1] : '';
+          return `<option value="${esc(v)}"${v === C[k] ? ' selected' : ''}>${esc((car ? 'Caramel: ' : 'Kokoro: ') + (o ? n.replace('Its own', 'auto (' + o + ')') : car ? n.toLowerCase() : n))}</option>` }).join('') + '</optgroup>';
+      h += `<div class="pick"><b>${NAMES[k]}</b><select onchange="pick('${k}', this.value)">${opt(false)}${opt(true)}</select></div>`;
+      continue;
+    }
     if(O.live_picks[k].length > 3){        // every personality: too many for buttons
       h += `<div class="pick"><b>${NAMES[k]}</b><select onchange="pick('${k}', this.value)">` + O.live_picks[k].map(([v,n]) =>
         `<option value="${esc(v)}"${v === C[k] ? ' selected' : ''}>${esc(n)}</option>`).join('') + '</select></div>';
@@ -104,11 +111,12 @@ function drawPicks(){
   h += '<div class="pick"><b>Mic</b><select onchange="pick(\'live_mic\', this.value)">' + mics.map(([v,n]) =>
     `<option value="${esc(v)}"${v === (O.live_mic || '') ? ' selected' : ''}>${esc(n)}</option>`).join('') + '</select></div>';
   $('picks').innerHTML = h;
+  const caramel = /^caramel/.test(C.live_voice);
   const unhinged = C.live_who === 'unhinged' || (C.live_who === 'auto' && C.mode === 'unhinged');
-  $('hint').textContent = unhinged ? 'Unhinged: the uncensored E2B' + (C.live_voice === 'caramel' ? ', in Caramel\u2019s voice' : ', in Kokoro\u2019s voice')
+  $('hint').textContent = unhinged ? 'Unhinged: the uncensored E2B' + (caramel ? ', in Caramel\u2019s voice' : ', in Kokoro\u2019s voice')
     : !C.live_model ? ''
-    : C.live_voice === 'caramel' && C.live_model === 'e4b' && !e2b ? 'Caramel needs Gemma E2B beside it: Kokoro speaks until that\u2019s downloaded'
-    : C.live_voice === 'caramel' && C.live_model === 'e4b' ? 'Caramel brings E2B: there\u2019s no room for it beside E4B'
+    : caramel && C.live_model === 'e4b' && !e2b ? 'Caramel needs Gemma E2B beside it: Kokoro speaks until that\u2019s downloaded'
+    : caramel && C.live_model === 'e4b' ? 'Caramel brings E2B: there\u2019s no room for it beside E4B'
     : (O.live_picks.live_who.find(p => p[0] === C.live_who) || [,,''])[2];
 }
 // Something's missing: the button is grey and says so, before anyone presses it.
