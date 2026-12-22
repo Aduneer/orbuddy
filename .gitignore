@@ -32,6 +32,7 @@ brain/config.json
 brain/dream.json
 brain/first.json
 brain/live_memory.json
+brain/live_times.json
 brain/live_talk.log
 brain/live_llama.log
 

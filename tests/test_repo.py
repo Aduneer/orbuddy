@@ -100,7 +100,7 @@ class Files(unittest.TestCase):
     def test_git_leaves_yours_alone(self):
         yours = ["buddy/secrets.h", "secret.txt", ".env"] + ["brain/" + f for f in (
             "config.json", "config.tmp", "chats/20260101-120000.json", "chat.json", "personalities.json", "discord_token.txt", "first.json",
-            "dream.json", "live_memory.json", "live_memory.tmp", "brain.log", "brain.log.1", "live_talk.log", "live_llama.log", "engine.log",
+            "dream.json", "live_memory.json", "live_memory.tmp", "live_times.json", "brain.log", "brain.log.1", "live_talk.log", "live_llama.log", "engine.log",
             "genius.log", "kokoro.log", "voice.log", "buddy.ico", ".venv/x", "__pycache__/x.pyc")]
         r = subprocess.run(["git", "-C", str(REPO), "check-ignore", *yours], capture_output=True, text=True)
         self.assertEqual(sorted(set(yours) - set(r.stdout.splitlines())), [])

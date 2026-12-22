@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import threading
 import types
 import unittest
@@ -404,9 +405,28 @@ class Switching(Case):
                 self.assertEqual(list(lt.ENGINES), [lt.CTRL["voice"]])
             steps = [s for _, s in seen if s]
             self.assertEqual([s["what"] for s in steps], ["one moment", "loading Caramel, the voice"] + ([] if fails else ["loading Gemma 4 E2B"]))
-            self.assertTrue(all(s["before"] + s["secs"] <= s["total"] and s["total"] == 26 for s in steps))
+            self.assertTrue(all(s["before"] + s["secs"] <= s["total"] and s["total"] == 20 for s in steps))
             self.assertEqual(seen[-1], ("", None))
             self.assertEqual(lt.CTRL["voice"], "lewis" if fails else "caramel")
+
+    def test_the_ring_learns_this_pcs_times(self):
+        import live_talk as lt
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(lt, "TIMES_FILE", Path(d) / "t.json"), mock.patch.object(lt, "LIVE", [True]):
+            self.assertEqual(lt.swap_guess("caramel", lt.swap_times()), 14)          # nothing timed yet
+            for s in (28, 30, 200, 29):                                              # one slow start among them
+                lt.swap_timed({"caramel": s, "clear": 2})
+            self.assertEqual(lt.swap_guess("caramel", lt.swap_times()), 29.5)
+            self.assertAlmostEqual(lt.swap_guess("lewis", lt.swap_times()), 7 * 29.5 / 14)     # never timed: this PC's pace
+            for s in range(1, 9):
+                lt.swap_timed({"caramel": s})
+            self.assertEqual(lt.swap_times()["caramel"], [4, 5, 6, 7, 8])
+            for bad in ("", "[]", '{"caramel": "x"}', '{"caramel": [null]}', '{"caramel": []}', '{"caramel": 3}'):
+                lt.TIMES_FILE.write_text(bad)
+                self.assertEqual(lt.swap_guess("caramel", lt.swap_times()), 14)
+            lt.TIMES_FILE.unlink()
+            with mock.patch.object(lt, "LIVE", [False]):
+                lt.swap_timed({"caramel": 3})
+            self.assertFalse(lt.TIMES_FILE.exists())                                 # tests don't teach it
 
 
 class Bits(Case):

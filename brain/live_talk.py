@@ -1457,8 +1457,45 @@ def switch_step(what, before=0.0, secs=0.0, total=0.0):
     emit(type="control", **CTRL)
 
 
-# About how long each part takes (measured on an RTX 3060): only for the ring, which never says "done" early.
-SWAP_S = {"caramel": 14.0, "lewis": 7.0, "model": 12.0}
+# How long each part of a switch takes, for the ring. A first guess, until this PC has timed its own.
+SWAP_S = {"clear": 1.0, "caramel": 14.0, "lewis": 7.0, "e2b": 5.0, "e2b-u": 5.0, "e4b": 10.0}
+TIMES_FILE = HERE / "live_times.json"        # the last few real times of each part, on this PC
+
+
+def swap_times():
+    """{part: its last few seconds}; anything odd in the file is left out."""
+    try:
+        d = json.loads(TIMES_FILE.read_text(encoding="utf-8"))
+        d = {k: [float(x) for x in d[k] if 0 <= float(x) < 600][-5:] for k in SWAP_S if k in d}
+        return {k: v for k, v in d.items() if v}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def swap_guess(part, times):
+    """Seconds a part will take: the middle of its last times here (one slow start doesn't
+    count for much). Never timed: the first guess, as much slower or faster as this PC was
+    with the parts it did time."""
+    if part in times:
+        return float(np.median(times[part]))
+    known = [k for k in times if k != "clear"]
+    pace = sum(np.median(times[k]) for k in known) / sum(SWAP_S[k] for k in known) if known else 1.0
+    return SWAP_S[part] * float(min(8.0, max(0.2, pace)))
+
+
+def swap_timed(took):
+    """Remembers what a finished switch took, part by part."""
+    if not LIVE[0]:
+        return
+    times = swap_times()
+    for part, secs in took.items():
+        times[part] = (times.get(part, []) + [round(secs, 1)])[-5:]
+    try:
+        tmp = TIMES_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(times), encoding="utf-8")
+        tmp.replace(TIMES_FILE)
+    except OSError as e:
+        say(f"couldn't keep the times: {e}")
 
 
 def switch_voice(name=None, who=None):
@@ -1473,10 +1510,13 @@ def switch_voice(name=None, who=None):
     CTRL["switching"] = name if name != CTRL["voice"] else who
     want = model_for(name, who)
     swap = MODEL_NAME[want] != CTRL["model"]
-    voice_s = 0.0 if name in ENGINES and ENGINES[name][0].alive() else SWAP_S[name]
-    total = voice_s + (SWAP_S["model"] if swap else 0) or 0.5
+    times, took = swap_times(), {}
+    voice_s = 0.0 if name in ENGINES and ENGINES[name][0].alive() else swap_guess(name, times)
+    model_s = swap_guess(want, times) if swap else 0.0
+    clear_s = swap_guess("clear", times) if voice_s or model_s else 0.5
+    total = clear_s + voice_s + model_s
     says = "Caramel" if name == "caramel" else "Kokoro"
-    switch_step("one moment", 0, 0.5, total)
+    switch_step("one moment", 0, clear_s, total)
     t = now()
     try:
         old = CTRL["voice"]
@@ -1500,18 +1540,26 @@ def switch_voice(name=None, who=None):
                 DRAWER[0].stop_sd()               # it keeps 165 MB for minutes; back in a second or two
             finally:
                 DRAWER[0].lock.release()
+        if voice_s or model_s:
+            took["clear"] = now() - t
         if name not in ENGINES or not ENGINES[name][0].alive():
-            switch_step(f"loading {says}, the voice", 0, voice_s, total)
-            if not start_engine(name):
+            switch_step(f"loading {says}, the voice", clear_s, voice_s, total)
+            at = now()
+            if start_engine(name):
+                took[name] = now() - at
+            else:
                 say(f"{name} didn't start")
                 name = old if old in ENGINES or start_engine(old) else name
         if swap:
-            switch_step(f"loading {MODEL_NAME[want]}", voice_s, SWAP_S["model"], total)
+            switch_step(f"loading {MODEL_NAME[want]}", clear_s + voice_s, model_s, total)
+            at = now()
             RUNNING["llama"] = start_llama(want)
             CTRL["model"] = MODEL_NAME[want]
             PREFIX[:] = turn_prefix()
             ask("Say hi.", 4)                                # its first answer isn't the slow one
+            took[want] = now() - at
         CTRL["voice"] = name
+        swap_timed(took)
         say(f"voice: {name}, who: {CTRL['who']}, model: {CTRL['model']} ({now() - t:.1f} s)")
         if old != name and old in ENGINES and ENGINES[old][1]:
             ENGINES.pop(old)[0].stop()
