@@ -1491,8 +1491,15 @@ def switch_voice(name=None, who=None):
             if not swap_llm(want):
                 say("can't change the model: llama-server isn't ours")
                 return
-            if old != name and ENGINES.get(old, (None, False))[1]:   # the card cleared before the new voice loads
-                ENGINES.pop(old)[0].stop()
+        # The card cleared before the new voice loads, with or without a new model: Kokoro on the
+        # card beside Caramel left 240 MB of 6 GB, and an overfull card crawls (2026-12-22).
+        if old != name and ENGINES.get(old, (None, False))[1]:
+            ENGINES.pop(old)[0].stop()
+        if (swap or old != name) and DRAWER and DRAWER[0].lock.acquire(False):     # not in the middle of a picture
+            try:
+                DRAWER[0].stop_sd()               # it keeps 165 MB for minutes; back in a second or two
+            finally:
+                DRAWER[0].lock.release()
         if name not in ENGINES or not ENGINES[name][0].alive():
             switch_step(f"loading {says}, the voice", 0, voice_s, total)
             if not start_engine(name):
@@ -1510,8 +1517,13 @@ def switch_voice(name=None, who=None):
             ENGINES.pop(old)[0].stop()
         if name == "lewis" and not ACK:
             threading.Thread(target=render_acks, daemon=True).start()
-    except Exception as e:
+    except (Exception, SystemExit) as e:              # start_llama gives up with SystemExit
         say(f"switching to {name} failed: {e}")
+        if CTRL["voice"] not in ENGINES:              # it had made room already: back again
+            try:
+                start_engine(CTRL["voice"])
+            except Exception as e:
+                say(f"{CTRL['voice']} didn't come back: {e}")
     finally:
         CTRL["switching"] = ""
         switch_step("")

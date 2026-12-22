@@ -5350,6 +5350,10 @@ class LiveTalk:
             cmd = [sys.executable, str(HERE / "live_talk.py"), "--no-view", "--idle-exit", "600",
                    "--mic", CONFIG["live_mic"]] + self.args + (["--discord", str(self.call)] if self.call else [])
             log.info("live talk: %s", " ".join(cmd[2:]))
+            try:                    # the last one is kept: a restart wiped the log of what made you restart
+                os.replace(HERE / "live_talk.log", HERE / "live_talk.log.1")
+            except OSError:
+                pass
             with open(HERE / "live_talk.log", "wb") as out:
                 self.proc = subprocess.Popen(cmd, cwd=str(HERE), env=env, stdout=out, stderr=subprocess.STDOUT,
                                              creationflags=NO_WINDOW)

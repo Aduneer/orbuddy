@@ -390,7 +390,9 @@ class Switching(Case):
             lt.CTRL.update(voice="lewis", who="winston", model=lt.MODEL_NAME["e4b"], switching="")
 
             def start(name):
-                if fails:
+                if name == "caramel":                 # the other voice has left the card by now
+                    self.assertNotIn("lewis", lt.ENGINES)
+                if fails and name == "caramel":
                     raise RuntimeError("no room")
                 lt.ENGINES[name] = (here, True)
                 return True
@@ -399,6 +401,7 @@ class Switching(Case):
                     mock.patch.object(lt, "swap_llm", return_value=True), mock.patch.object(lt, "start_llama", lambda m: gone.append(m)), \
                     mock.patch.dict(lt.RUNNING), mock.patch.object(lt, "turn_prefix", return_value=[]), mock.patch.object(lt, "ask"):
                 lt.switch_voice("caramel")
+                self.assertEqual(list(lt.ENGINES), [lt.CTRL["voice"]])
             steps = [s for _, s in seen if s]
             self.assertEqual([s["what"] for s in steps], ["one moment", "loading Caramel, the voice"] + ([] if fails else ["loading Gemma 4 E2B"]))
             self.assertTrue(all(s["before"] + s["secs"] <= s["total"] and s["total"] == 26 for s in steps))
