@@ -136,6 +136,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global last_used
+        if self.headers.get("Origin"):      # a browser: some website asking, never Buddy
+            self._send(403, b"not for websites")
+            return
         last_used = time.monotonic()
         if self.path == "/quit":
             self._send(200, b"bye")
