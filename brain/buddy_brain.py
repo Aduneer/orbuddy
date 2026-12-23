@@ -923,6 +923,8 @@ class Voice:
 
     def __init__(self):
         self.proc = None
+        self.halted = False      # stopped by us while it was loading
+        self.native = False      # runs here, not in WSL
         self.down = -1e9         # when it last couldn't start: not tried again for a minute
         self.standin = None      # the voice that speaks when this one can't: Kokoro, or Windows'
         self.lost = ""           # why it does, for the settings
@@ -952,11 +954,16 @@ class Voice:
 
     def launch(self, cmd, path, windows=None):
         """Never raises: a PC without WSL still gets its answers, only not out loud."""
+        self.halted = False
         try:
             with open(path, "ab" if not path.exists() or path.stat().st_size < 1_000_000 else "wb") as out:  # starts afresh past 1 MB
                 self.proc = subprocess.Popen(windows or wsl_bash(cmd),
                                              stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                              creationflags=NO_WINDOW)
+            self.native = bool(windows)
+            if windows:              # one in WSL ends itself when it's idle
+                from jobs import tie_to_us
+                tie_to_us(self.proc)
         except OSError as e:
             self.proc, self.down = None, time.monotonic()
             log.info("no voice: %s didn't start (%s)", "it" if windows else "WSL", type(e).__name__)
@@ -966,6 +973,8 @@ class Voice:
         while time.monotonic() < end:
             if self.alive():
                 return True
+            if self.halted:
+                return False
             if self.proc is None or self.proc.poll() is not None:
                 if time.monotonic() - self.down >= 60:
                     self.down = time.monotonic()
@@ -998,6 +1007,8 @@ class Voice:
         with self.lock:
             self.start()
             if not self.up():
+                if self.halted:
+                    return
                 log.info("the voice didn't start (voice.log)")
                 return self.stand_in(texts, started, stop)
             # Streamed: it starts playing ~0.35 s after Caramel starts, not ~3 s later.
@@ -1011,6 +1022,11 @@ class Voice:
                 log.info("voice stopped")
             except Exception:
                 pass
+        elif self.proc and self.proc.poll() is None and self.native:
+            # Still loading, it can't hear that yet: it stayed behind with 2.6 GB of the card (2026-12-23).
+            self.halted = True
+            self.proc.terminate()
+            log.info("voice stopped while it was loading")
 
 
 # Set while an everyday model has lent a hard question to the genius (Brain.escalate).
@@ -1053,6 +1069,8 @@ class KokoroVoice(Voice):
         with self.lock:
             self.start()
             if not self.up(60):
+                if self.halted:
+                    return
                 log.info("Kokoro didn't start (kokoro.log)")
                 return self.stand_in(texts, started, stop)
             m = mode()

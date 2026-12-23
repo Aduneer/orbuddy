@@ -444,6 +444,20 @@ class NoDeskBuddy(Case):
             self.assertEqual(why(TimeoutError()), "")
 
 
+class VoiceStops(Case):
+    def test_while_it_loads(self):
+        """Buddy quit while Caramel was loading, and Caramel stayed on the graphics card."""
+
+        v = bb.Voice()
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(v, "alive", return_value=False):
+            v.launch(None, Path(d) / "voice.log", [sys.executable, "-c", "import time; time.sleep(60)"])
+            self.assertIsNone(v.proc.poll())
+            v.stop()
+            v.proc.wait(10)
+            self.assertFalse(v.wait_ready(5))
+            self.assertLess(v.down, 0)               # not a voice that can't start: the next question may start it
+
+
 class Ports(Case):
     def test_never_live_talks(self):
         """With its own port still taken after a restart, the app took live talk's: Live talk then opened the app again."""
