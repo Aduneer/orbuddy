@@ -152,6 +152,7 @@ class Downloads(unittest.TestCase):
                 self.fetch()
 
 
+@unittest.skipIf(installer.mac.MAC, "Windows' files; mac/trial.py does the real thing on a Mac")
 class SetUp(unittest.TestCase):
     """The button, on a PC with nothing on it."""
 

@@ -310,7 +310,7 @@ body.touring main,body.touring aside{margin-bottom:50px!important}
    <div id="su-bar"><i></i></div></div><button class="go" id="su-btn" onclick="suGo()"></button></div>
  <div class="s" id="su-from">From their makers' own pages: <a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener">llama.cpp</a> (MIT), <a href="https://huggingface.co/lmstudio-community/gemma-4-E2B-it-GGUF" target="_blank" rel="noopener">Gemma 4</a> and <a href="https://github.com/thewh1teagle/kokoro-onnx" target="_blank" rel="noopener">Kokoro</a> (Apache 2.0), <a href="https://github.com/naklecha/caramel-2" target="_blank" rel="noopener">Caramel-2</a> by Cloudy (Apache 2.0) with <a href="https://pytorch.org" target="_blank" rel="noopener">PyTorch</a> (BSD), and for pictures <a href="https://github.com/leejet/stable-diffusion.cpp" target="_blank" rel="noopener">stable-diffusion.cpp</a> (MIT) with <a href="https://huggingface.co/Tongyi-MAI/Z-Image-Turbo" target="_blank" rel="noopener">Z-Image</a> (Apache 2.0); the links open your browser. Everything goes into the folder .buddy in your user folder.</div>
  </div></div>
- <div class="group" id="su-icon"><div class="box"><div class="row" data-s="desktop shortcut icon start"><div style="flex:1"><b>Desktop icon</b><span class="s">puts Buddy on your desktop, so you don’t need its folder to start it</span></div><button onclick="act('shortcut', 'putting Buddy on your desktop')">Add</button></div></div></div>
+ <div class="group nomac" id="su-icon"><div class="box"><div class="row" data-s="desktop shortcut icon start"><div style="flex:1"><b>Desktop icon</b><span class="s">puts Buddy on your desktop, so you don’t need its folder to start it</span></div><button onclick="act('shortcut', 'putting Buddy on your desktop')">Add</button></div></div></div>
 </section>
 
 <section class="pane" id="p-general" data-title="General" data-s="general">
@@ -320,7 +320,7 @@ body.touring main,body.touring aside{margin-bottom:50px!important}
   <div class="row flip" data-s="speak voice out loud mute talk silent" onclick="flip('speak')"><div><b>Speak answers</b><span class="s">out loud on the laptop; off, they're only written (in the chat, or on the buddy)</span></div><span class="tog" id="t-speak"></span></div>
   <div class="row flip" data-s="pet screen desktop eyes corner bubble float hotkey ctrl alt b" onclick="flip('pet')"><div><b>Pet on the screen</b><span class="s">its eyes in a corner, answers in a bubble; click it or press Ctrl+Alt+B to type</span></div><span class="tog" id="t-pet"></span></div>
   <div class="row flip" data-s="stories dream away morning unasked" onclick="flip('stories')"><div><b>Stories</b><span class="s">a dream in the morning, what happened while you were away</span></div><span class="tog" id="t-stories"></span></div>
-  <div class="row flip" data-s="game mode games play nap free card" onclick="flip('game_mode')"><div><b>Game mode</b><span class="s" id="game"></span></div><span class="tog" id="t-game_mode"></span></div>
+  <div class="row flip nomac" data-s="game mode games play nap free card" onclick="flip('game_mode')"><div><b>Game mode</b><span class="s" id="game"></span></div><span class="tog" id="t-game_mode"></span></div>
  </div></div>
  <div class="group" id="xmas" style="display:none"><h3>Christmas</h3><div class="box">
   <div class="row flip" data-s="santa hat christmas xmas december pet orb" onclick="flip('hat')"><div><b>Santa hat</b><span class="s">Buddy wears one on your screen, until the 6th of January</span></div><span class="tog" id="t-hat"></span></div>
@@ -615,7 +615,7 @@ function buddyFrame(){
   if(!S) return;
   const f = $('buddyf'), url = S.buddy_url ? S.buddy_url + '/' : '';
   $('buddynote').textContent = !url ? 'No desk buddy set: add its address under General.'
-    : S.buddy_ok ? '' : 'Your desk buddy isn\u2019t answering right now (the brain looks for it every 20 s).';
+    : S.buddy_ok ? '' : 'Your desk buddy isn\u2019t answering right now' + (S.buddy_why ? ': ' + S.buddy_why : ' (the brain looks for it every 20 s).');
   f.classList.toggle('hide', !url || !S.buddy_ok);
   if(url && S.buddy_ok && f.dataset.u !== url){ f.dataset.u = url; f.src = url }
 }
@@ -711,12 +711,12 @@ function setup(){
     b.classList.toggle('on', k === cur); b.querySelector('.c').textContent = (k === u.advice[0] ? 'Suggested for this PC \u00b7 ' : '') + (n ? gb(n) + ' to download' : 'already here') });
   tog('suvoice', u.voice || suSay);
   $('su-voicehelp').textContent = u.voice ? 'ready' : 'a natural voice, on the processor (' + gb(u.voice_bytes) + '). Without it, a Windows voice speaks';
-  $('su-extra').style.display = $('su-caramel').style.display = u.nvidia ? '' : 'none';
+  $('su-caramel').style.display = u.nvidia ? '' : 'none'; $('su-extra').style.display = u.nvidia ? '' : 'none';
   for(const k in suMore) tog('su' + k, u[k] || suWants(k));
   $('su-caramelhelp').textContent = u.caramel ? 'ready' : 'the most natural one, with feelings: the voice of the welcome. On the graphics card (' + gb(u.caramel_bytes) + ')'
-    + (u.caramel_fits ? '. It comes last, so you can chat meanwhile' : '. It wants 6 GB there: too tight on this PC');
+    + (u.caramel_fits ? '. It comes last, so you can chat meanwhile' : u.mac ? '. It wants 16 GB of memory: with less it stutters, and your Mac may slow down' : '. It wants 6 GB there: too tight on this PC');
   $('su-pictureshelp').textContent = u.pictures ? 'ready: ask for one in the chat, or type /draw' : 'it draws what you ask for (' + gb(u.pictures_bytes) + ')'
-    + (u.pictures_fit ? '' : '. It wants 6 GB on the card and 16 GB of RAM: too tight on this PC');
+    + (u.pictures_fit ? '' : u.mac ? '. Best with 16 GB of memory. With 8 it works too (a small one took about a minute on a MacBook Air), but the rest of your Mac may slow down meanwhile' : '. It wants 6 GB on the card and 16 GB of RAM: too tight on this PC');
   const sum = ['caramel', 'pictures'].reduce((n, k) => n + (parts.includes(k) ? u[k + '_bytes'] : 0), 0) + (parts.includes('chat') ? u.chat_bytes[cur] || 0 : 0) + (parts.includes('voice') ? u.voice_bytes : 0);
   $('su-what').textContent = u.busy ? (u.doing || 'working').replace(/^./, c => c.toUpperCase()) + '\u2026' : u.error ? 'That didn\u2019t work' : parts.length ? (u.chat ? 'Add it' : 'Set me up') : 'All set';
   $('su-sub').textContent = u.busy ? `${gb(u.done)} of ${gb(u.total)}` + (u.left_s ? u.left_s < 90 ? ', about a minute left' : `, about ${Math.round(u.left_s / 60)} minutes left` : '') + '. You can close this window; it carries on.'
@@ -853,7 +853,7 @@ function render(){
   $('bionic').style.display = S.can_start && / is closed$/.test(S.note) ? '' : 'none';
   if(document.activeElement !== $('buddy')) $('buddy').value = S.buddy_url || '';
   $('buddyhelp').textContent = !S.buddy_url ? 'optional: without one, the laptop is the buddy (the chat, timers, the voice)'
-    : S.buddy_ok ? 'connected' : 'not found: the laptop is the buddy until it answers (it looks every 20 s)';
+    : S.buddy_ok ? 'connected' : S.buddy_why || 'not found: the laptop is the buddy until it answers (it looks every 20 s)';
   $('blogin').style.display = S.buddy_url ? '' : 'none';
   $('bloginhelp').textContent = S.buddy_login ? 'there: its camera and microphone work. Type another to change it'
     : 'its camera and microphone want it: UPDATE_USER and UPDATE_PASS in the secrets.h it was built with';
@@ -882,8 +882,8 @@ function apps(){
   const el = $('appslist');
   if(el.dataset.k === key) return;
   el.dataset.k = key;
-  el.innerHTML = list.map((n, i) => `<span class="chip">${esc(n)}` + ((O.type_never || []).includes(n) ? '' : `<button class="ty${(O.type_apps || []).includes(n) ? ' on' : ''}" title="${(O.type_apps || []).includes(n) ? 'it may type in' : 'let it type in'} ${esc(n)}" onclick="typeSet(${i})"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>`)
-      + (!O.use_apps || (O.use_never || []).includes(n) ? '' : `<button class="ty${O.use_apps.includes(n) ? ' on' : ''}" title="${O.use_apps.includes(n) ? 'it may press buttons in' : 'let it press buttons in'} ${esc(n)}" onclick="useSet(${i})"><svg viewBox="0 0 24 24"><path d="M9 12V5a1.8 1.8 0 0 1 3.6 0v6l5 1.2a2.4 2.4 0 0 1 1.8 2.8l-.9 5H10l-4.5-6a1.7 1.7 0 0 1 2.6-2z"/></svg></button>`) + `<button title="don't let it open ${esc(n)}" onclick="appsSet(${i})">×</button></span>`).join('')
+  el.innerHTML = list.map((n, i) => `<span class="chip">${esc(n)}` + ((O.type_never || []).includes(n) ? '' : `<button class="nomac ty${(O.type_apps || []).includes(n) ? ' on' : ''}" title="${(O.type_apps || []).includes(n) ? 'it may type in' : 'let it type in'} ${esc(n)}" onclick="typeSet(${i})"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>`)
+      + (!O.use_apps || (O.use_never || []).includes(n) ? '' : `<button class="nomac ty${O.use_apps.includes(n) ? ' on' : ''}" title="${O.use_apps.includes(n) ? 'it may press buttons in' : 'let it press buttons in'} ${esc(n)}" onclick="useSet(${i})"><svg viewBox="0 0 24 24"><path d="M9 12V5a1.8 1.8 0 0 1 3.6 0v6l5 1.2a2.4 2.4 0 0 1 1.8 2.8l-.9 5H10l-4.5-6a1.7 1.7 0 0 1 2.6-2z"/></svg></button>`) + `<button title="don't let it open ${esc(n)}" onclick="appsSet(${i})">×</button></span>`).join('')
     + `<input type="text" id="appadd" list="appsdl" placeholder="add an app…" spellcheck="false">`
     + `<datalist id="appsdl">${(O.installed_apps || []).filter(n => !list.includes(n)).map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
   const box = $('appadd');

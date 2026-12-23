@@ -1,0 +1,59 @@
+name: mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [probe]
+jobs:
+  buddy:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the launcher
+        if: contains(github.event.head_commit.message, '[build]')
+        run: mkdir -p /tmp/shots && bash mac/build.sh && tar -czf /tmp/shots/app.tgz -C mac Buddy.app
+      - name: Install like someone new
+        run: |
+          mkdir -p /tmp/shots; touch /tmp/before
+          ${{ contains(github.event.head_commit.message, '[pics]') }} && launchctl setenv BUDDY_SD '--backend cpu'       # its virtual chip crashes while drawing
+          codesign -v mac/Buddy.app && bash "Start Buddy.command"
+          for i in $(seq 80); do
+            [ $i = 4 ] && screencapture -x /tmp/shots/0-setup.png
+            [ -e brain/.venv/installed.txt ] && [ -e ~/Applications/Buddy.app ] && curl -sf http://127.0.0.1:47814/ >/dev/null && echo "up after $i s" && break
+            sleep 1
+          done
+          cat brain/setup.log | tail -3 | cut -c1-200
+      - name: Models from the last run
+        if: "!contains(github.event.head_commit.message, '[quick]')"
+        uses: actions/cache@v4
+        with:
+          path: ~/.buddy/models
+          key: gemma-e2b
+      - name: Use it
+        run: python3 mac/trial.py ${{ contains(github.event.head_commit.message, '[pics]') && 'pics' || contains(github.event.head_commit.message, '[quick]') && 'pet' || 'models caramel' }}
+      - name: Its logs
+        if: always()
+        run: |
+          cd brain
+          set +e
+          for f in start.log brain.log window.log kokoro.log live_talk.log ~/.buddy/draw/sd-server.log voice.log; do echo "=== $f"; tail -60 "$f" 2>/dev/null; done
+          echo "=== engine.log"; grep -vE "^[0-9]+ +lib|^ *$" engine.log | tail -25 2>/dev/null
+          ps -axo pid,ppid,rss,command | grep -iE "buddy|llama" | grep -v grep | cut -c1-200
+      - name: Repo tests
+        if: always()
+        run: brain/.venv/bin/python -B -m unittest discover -s tests 2>&1 | tail -200
+      - name: Uninstall
+        if: always()
+        run: |
+          mkdir -p /tmp/keep && mv ~/.buddy/models /tmp/keep/ 2>/dev/null || true
+          bash "Uninstall Buddy.command" --yes; ls -la ~/.buddy ~/Applications 2>&1 | head; ps -ax | grep -iE "buddy|llama-server" | grep -v grep | cut -c1-160 || true
+          mkdir -p ~/.buddy && mv /tmp/keep/models ~/.buddy/ 2>/dev/null || true
+      - name: What it left behind
+        if: always()
+        run: find ~ -newer /tmp/before -not -path "*/work/*" -not -path "*/.buddy/*" -not -path "*/actions-runner/*" 2>/dev/null | grep -iE "python|buddy|webkit|hugging|uv|orb" | head -40 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out
+          path: |
+            /tmp/shots

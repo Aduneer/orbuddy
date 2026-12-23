@@ -2,3 +2,7 @@
 *.sh text eol=lf
 # cmd.exe loses its labels in a file with Unix line endings
 *.cmd text eol=crlf
+*.command text eol=lf
+mac/Buddy.app/** -text
+*.mp3 binary
+*.icns binary

@@ -16,7 +16,7 @@ from jobs import tie_to_us
 
 log = logging.getLogger("brain")
 PORT = 18094
-NO_WINDOW = 0x08000000
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 # The files that have a name of their own in the brain (MODELS); any other goes by its file's.
 KEYS = {"gemma-4-e4b-it-q4_k_m.gguf": "google/gemma-4-e4b", "gemma-4-e2b-it-q4_k_m.gguf": "google/gemma-4-e2b"}
 QUANT = re.compile(r"[-.](?:i\d-)?(?:AD-)?(?:I?Q\d\w*|BF16|F16|F32)$", re.I)
@@ -29,6 +29,10 @@ def eyes(f, files):
     mine = [m for m in near if base in m.name.lower()]
     alone = sum(1 for m in files if m.parent == f.parent and "mmproj" not in m.name.lower()) == 1
     return mine[0] if mine else near[0] if alone and len(near) == 1 else None
+
+
+class Crashed(RuntimeError):
+    """llama-server ended by itself while loading a model that reads pictures."""
 
 
 class Local:
@@ -75,35 +79,44 @@ class Local:
 
     def start(self, key, gpu="auto", context=4096):
         with self.lock:
-            if self.loaded() == key and self.alive():
-                self.used = time.monotonic()
+            try:
+                self._start(key, gpu, context)
+            except Crashed:                     # some graphics chips can't do the part that sees; the processor can
+                log.info("it ended while loading: once more, with the part that reads pictures on the processor")
+                self._start(key, gpu, context, ["--no-mmproj-offload"])
+
+    def _start(self, key, gpu, context, extra=()):
+        if self.loaded() == key and self.alive():
+            self.used = time.monotonic()
+            return
+        self._stop()
+        llama, (f, sees) = engine.llama(), self.files(fresh=True).get(key, (None, None))
+        if not llama or not f:
+            raise RuntimeError("the model or llama.cpp isn't there any more: see Set up")
+        # On the card llama.cpp itself puts as many layers there as fit.
+        cmd = [str(llama / engine.EXE), "-m", str(f), "--host", "127.0.0.1", "--port", str(PORT), "-c", str(context),
+               "-np", "1", "--jinja", "--reasoning-budget", "0"]
+        if sees:
+            cmd += ["--mmproj", str(sees)]
+        if gpu == "off":
+            cmd += ["--device", "none", "--no-mmproj-offload"]
+        cmd += extra
+        t = time.monotonic()
+        log.info("loading %s (our own llama-server)", f.name)
+        with open(self.log, "wb") as out:
+            self.proc = subprocess.Popen(cmd, env=dict(os.environ, PATH=engine.path(server=True)), stdin=subprocess.DEVNULL,
+                                         stdout=out, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+        if not tie_to_us(self.proc):
+            log.info("couldn't tie the model to us: it may outlive a crash")
+        while self.proc.poll() is None and time.monotonic() - t < 180:
+            if self.alive():
+                self.key, self.used = key, time.monotonic()
+                log.info("loaded in %.0f s", time.monotonic() - t)
                 return
-            self._stop()
-            llama, (f, sees) = engine.llama(), self.files(fresh=True).get(key, (None, None))
-            if not llama or not f:
-                raise RuntimeError("the model or llama.cpp isn't there any more: see Set up")
-            # On the card llama.cpp itself puts as many layers there as fit.
-            cmd = [str(llama / engine.EXE), "-m", str(f), "--host", "127.0.0.1", "--port", str(PORT), "-c", str(context),
-                   "-np", "1", "--jinja", "--reasoning-budget", "0"]
-            if sees:
-                cmd += ["--mmproj", str(sees)]
-            if gpu == "off":
-                cmd += ["--device", "none", "--no-mmproj-offload"]
-            t = time.monotonic()
-            log.info("loading %s (our own llama-server)", f.name)
-            with open(self.log, "wb") as out:
-                self.proc = subprocess.Popen(cmd, env=dict(os.environ, PATH=engine.path(server=True)), stdin=subprocess.DEVNULL,
-                                             stdout=out, stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
-            if not tie_to_us(self.proc):
-                log.info("couldn't tie the model to us: it may outlive a crash")
-            while self.proc.poll() is None and time.monotonic() - t < 180:
-                if self.alive():
-                    self.key, self.used = key, time.monotonic()
-                    log.info("loaded in %.0f s", time.monotonic() - t)
-                    return
-                time.sleep(0.3)
-            self._stop()
-            raise RuntimeError("the model didn't start (engine.log)")
+            time.sleep(0.3)
+        crashed = self.proc.poll() is not None and sees and gpu != "off" and not extra
+        self._stop()
+        raise (Crashed if crashed else RuntimeError)("the model didn't start (engine.log)")
 
     def _stop(self):
         if self.proc and self.proc.poll() is None:

@@ -7,7 +7,9 @@ does it open that too. The button under Set up does the same. Again after moving
 Needs the .venv that start.cmd sets up on its first run.
 """
 import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -15,8 +17,24 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 
 
+def make_app():
+    """On a Mac: Buddy.app in your own Applications folder. It's the small launcher from mac/ (its source
+    is there too), which starts the brain in this folder; its address is kept in ~/.buddy/app.txt."""
+    app, home = Path.home() / "Applications" / "Buddy.app", Path.home() / ".buddy"
+    home.mkdir(exist_ok=True)
+    (home / "app.txt").write_text(str(HERE.parent), encoding="utf-8")
+    app.parent.mkdir(exist_ok=True)
+    shutil.rmtree(app, ignore_errors=True)
+    shutil.copytree(HERE.parent / "mac" / "Buddy.app", app, symlinks=True)
+    os.chmod(app / "Contents" / "MacOS" / "Buddy", 0o755)
+    subprocess.run(["xattr", "-dr", "com.apple.quarantine", str(app)], capture_output=True)
+    return str(app)
+
+
 def make(bb):
     """bb is buddy_brain, which the app has running already. Returns where the shortcut is."""
+    if sys.platform == "darwin":
+        return make_app()
     # The tray icon's face, scaled up in big pixels like the buddy's own screen.
     ico = HERE / "buddy.ico"
     face = bb.icon_image(bb.COLORS["loaded"]).resize((256, 256), Image.NEAREST)
@@ -41,5 +59,8 @@ def make(bb):
 
 
 if __name__ == "__main__":
-    import buddy_brain
-    print("made", make(buddy_brain))
+    if sys.platform == "darwin":
+        print("made", make_app())
+    else:
+        import buddy_brain
+        print("made", make(buddy_brain))

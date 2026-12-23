@@ -28,7 +28,7 @@ def files():
 def fresh(code):
     """A start of its own, in the same sandbox: what it prints."""
     r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); " + code, str(sandbox.BRAIN)],
-                       capture_output=True, text=True, encoding="utf-8", creationflags=0x08000000)
+                       capture_output=True, text=True, encoding="utf-8", creationflags=bb.NO_WINDOW)
     if r.returncode:
         raise AssertionError(r.stderr)
     return r.stdout.strip()
@@ -44,7 +44,7 @@ class Case(unittest.TestCase):
 
 class Sandboxed(Case):
     def test_nothing_real(self):
-        for p in (bb.HERE, bb.CONFIG_FILE, engine.BUDDY, engine.LM_MODELS, memory.vault(bb.CONFIG), Path(bb.CONFIG["lms"]), Path(bb.CONFIG["bionic_exe"])):
+        for p in (bb.HERE, bb.CONFIG_FILE, engine.BUDDY, engine.LM_MODELS, memory.vault(bb.CONFIG), Path(bb.CONFIG["lms"]), *([] if bb.mac.MAC else [Path(bb.CONFIG["bionic_exe"])])):
             self.assertTrue(p.is_relative_to(sandbox.ROOT), p)
 
 
@@ -266,6 +266,7 @@ class CleanPC(Case):
         bb.CONFIG["own_engine"] = True
         self.assertEqual(bb.Settings.chat_there(types.SimpleNamespace(brain=types.SimpleNamespace(lms=bb.Lms()))), "")
 
+    @unittest.skipIf(bb.mac.MAC, "no card to lack")
     def test_live_talk_without_the_card(self):
         with mock.patch.object(engine, "llama", return_value=Path("x")), mock.patch.object(bb.installer, "nvidia", return_value=False):
             self.assertIn("NVIDIA", bb.live_lacks("lewis"))
@@ -292,7 +293,7 @@ class Voices(Case):
         self.here()
         bb.Brain.choose_preset(self.brain(), "balanced")
         self.assertEqual((bb.CONFIG["voice"], bb.preset_now()), (robot, "balanced"))
-        self.assertIn("a Windows voice until you add Caramel", self.made_of("balanced"))
+        self.assertIn(("a Mac" if bb.mac.MAC else "a Windows") + " voice until you add Caramel", self.made_of("balanced"))
         self.here("kokoro")
         bb.CONFIG["voice"] = ""
         bb.Brain.choose_preset(self.brain(), "balanced")
@@ -342,6 +343,7 @@ class Voices(Case):
         self.assertEqual(len(n), 1)
         self.assertFalse(b.testing.locked())
 
+    @unittest.skipIf(bb.mac.MAC, "it needs other things there")
     def test_live_talk_says_it_before_you_press(self):
         self.here("kokoro")
         t = bb.LiveTalk(types.SimpleNamespace())
@@ -427,6 +429,28 @@ class Switching(Case):
             with mock.patch.object(lt, "LIVE", [False]):
                 lt.swap_timed({"caramel": 3})
             self.assertFalse(lt.TIMES_FILE.exists())                                 # tests don't teach it
+
+
+class NoDeskBuddy(Case):
+    def test_why(self):
+        """A misspelled name and one macOS keeps from us looked the same: "not found"."""
+        import errno
+        import socket
+        why = lambda e: bb.Brain.cant_reach(None, urllib.error.URLError(e))
+        with mock.patch.dict(bb.CONFIG, buddy="http://budy.local"):
+            self.assertIn("budy.local", why(socket.gaierror(8, "not known")))
+            with mock.patch.object(bb.mac, "MAC", True):
+                self.assertIn("Local Network", why(OSError(errno.EHOSTUNREACH, "No route to host")))
+            self.assertEqual(why(TimeoutError()), "")
+
+
+class Ports(Case):
+    def test_never_live_talks(self):
+        """With its own port still taken after a restart, the app took live talk's: Live talk then opened the app again."""
+        import live_talk
+        self.assertEqual(live_talk.VIEW_PORT, bb.LIVE_PORT)
+        self.assertNotIn(bb.LIVE_PORT, bb.SETTINGS_PORTS)
+        self.assertGreater(len(bb.SETTINGS_PORTS), 3)
 
 
 class Bits(Case):

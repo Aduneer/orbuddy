@@ -24,7 +24,7 @@ import desktop
 import laptop
 
 TURNS, ACTS, SHOWN = 5, 60, 90      # tries per step, presses in all, choices the model sees
-USE_APPS = ["Calculator", "Notepad"]
+USE_APPS = [] if laptop.mac.MAC else ["Calculator", "Notepad"]
 # Where a button can do anything (browsers: any site you're signed in to), or change the laptop.
 NEVER_USE = re.compile(laptop.NEVER_TYPE.pattern + r"|chrome|edge|firefox|opera|brave|vivaldi|helium|browser|bank|wallet|paypal|"
                        r"authenticator|security|defender|installer|store\b|steam|visual studio", re.I)
@@ -42,6 +42,8 @@ _LEAD = r"^\W*(?:(?:ok(?:ay)?|hey|buddy|now|please|and|then|can you|could you|go
 
 
 def use_apps(cfg):
+    if laptop.mac.MAC:
+        return []                     # it presses buttons through Windows' accessibility
     return [a for a in laptop.allowed_apps(cfg) if a in (cfg.get("use_apps") or []) and not NEVER_USE.search(a)]
 
 

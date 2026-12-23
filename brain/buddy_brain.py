@@ -30,6 +30,7 @@ overrides any of them.
 
 import base64
 import difflib
+import errno
 import json
 import logging
 import logging.handlers
@@ -61,6 +62,7 @@ import first
 import installer
 import laptop
 import local
+import mac
 import mathspeak
 import memory
 import personas
@@ -95,9 +97,9 @@ CONFIG = {
     "welcomed": False,                # the welcome was seen (or skipped): the window opens by itself until then
     "own_engine": False,              # Buddy runs the chat model itself (local.py): no LM Studio. Set up switches it on
     "autocomplete": True,             # the chat finishes your sentence in grey (Tab takes it)
-    "lms": str(Path.home() / ".lmstudio" / "bin" / "lms.exe"),
+    "lms": str(Path.home() / ".lmstudio" / "bin" / ("lms" if mac.MAC else "lms.exe")),
     "apps": ["Bionic.exe", "LM Studio.exe"],     # either one runs the engine and its server
-    "bionic_exe": str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Bionic" / "Bionic.exe"),
+    "bionic_exe": "/Applications/Bionic.app" if mac.MAC else str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Bionic" / "Bionic.exe"),
     "wsl_distro": "",                 # where the voices live (../voice/setup.sh); "" = WSL's default
     "caramel": "~/caramel-2",
     "voice": "",                      # who speaks; "" = a Windows voice, which needs no setup. Or caramel-2-female/-male, a Kokoro voice (bm_george...) or a Windows one by name
@@ -118,7 +120,7 @@ CONFIG = {
     "robot_rate": 1,                  # a Windows voice's speed, -10..10
     "kokoro": "~/kokoro",             # Kokoro's folder in WSL (voice/kokoro_setup.sh)
     "kokoro_port": 7862,
-    "kokoro_device": "cuda",          # cuda (falls back to the CPU if it isn't set up) or cpu
+    "kokoro_device": "cpu" if mac.MAC else "cuda",          # cuda (falls back to the CPU if it isn't set up) or cpu
     "voice_port": 7861,
     "voice_ttl_s": 600,
     "stt_model": "small",             # Whisper size for spoken questions: tiny, base, small, medium
@@ -216,7 +218,7 @@ SCREEN_MAX = 84            # what it shows of an answer: four screens' worth
 REPLY_MAX = 300            # a short answer, whole, for the chat page
 LONG_MAX = 2400            # a long answer: spoken in full; the chat (400 bytes on the buddy) gets its start
 CHAT_BYTES = 390
-NO_WINDOW = 0x08000000     # CREATE_NO_WINDOW: no console flashing up for `lms` or `wsl`
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0     # CREATE_NO_WINDOW: no console flashing up for `lms` or `wsl`
 
 log = logging.getLogger("brain")
 handler = logging.handlers.RotatingFileHandler(HERE / "brain.log", maxBytes=200_000, backupCount=1, encoding="utf-8")
@@ -298,6 +300,11 @@ def server_port():
     return 1234
 
 
+def open_path(p):
+    """Opens a file, folder or app as a double-click would."""
+    mac.open_path(p) if mac.MAC else os.startfile(p)
+
+
 def engine_name():
     return "Bionic" if Path(CONFIG["bionic_exe"]).exists() else "LM Studio"
 
@@ -317,7 +324,7 @@ def can_run_itself():
 
 def lm_studio():
     """Is LM Studio or Bionic on this PC at all?"""
-    return Path(CONFIG["bionic_exe"]).exists() or Path(CONFIG["lms"]).exists()
+    return Path(CONFIG["bionic_exe"]).exists() or Path(CONFIG["lms"]).exists() and (not mac.MAC or Path("/Applications/LM Studio.app").exists())
 
 
 NOT_YET = "i have no model to think with yet. open Set up in my window and press the button, then ask me again."
@@ -346,6 +353,9 @@ class Lms:
         at, running = self.app_checked
         if time.monotonic() - at < 10:
             return running
+        if mac.MAC:
+            self.app_checked = (time.monotonic(), mac.running(CONFIG["apps"]))
+            return self.app_checked[1]
         out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
                              errors="replace", creationflags=NO_WINDOW).stdout
         names = {line.split('","')[0].strip('"').lower() for line in out.splitlines() if line}
@@ -675,7 +685,7 @@ class Genius:
                 t = time.monotonic()
                 log.info("starting the genius (MoE cache %d MiB)", cache)
                 self.proc = subprocess.Popen(
-                    [str(llama / "llama-server.exe"), "-m", str(self.model()), "--host", "127.0.0.1",
+                    [str(llama / engine.EXE), "-m", str(self.model()), "--host", "127.0.0.1",
                      "--port", str(self.PORT), "-ngl", "99", "--cpu-moe",
                      *(["--moe-cache-mib", str(cache), "--moe-cache-cpu-share", "0.7"] if cache else []), "-c", "4096", "-np", "1", "-fa", "on", "-t", "12",
                      "-ub", "256", "-b", "256", "--jinja"],
@@ -801,6 +811,8 @@ WSL_HAS = {}         # a voice's folder there -> (whether it's in, when that was
 def in_wsl(folder, ask=True):
     """Whether that voice is installed in WSL. Asking starts WSL, which takes seconds: with ask=False it's
     what was found last, or None."""
+    if mac.MAC:
+        return False
     there, at = WSL_HAS.get(folder, (None, -1e9))
     if there or there is False and time.monotonic() - at < 60 or not ask:
         return there
@@ -856,7 +868,7 @@ class Ears:
                 sys.modules.setdefault("av", types.ModuleType("av"))
                 t = time.monotonic()
                 self.name = self.wanted()
-                self.model = whisper(self.name, device="cpu", compute_type="int8", cpu_threads=8)
+                self.model = whisper(self.name, device="cpu", compute_type="int8", cpu_threads=mac.cores() if mac.MAC else 8)
                 log.info("ears loaded (whisper %s) in %.1f s", self.name, time.monotonic() - t)
             self.used = time.monotonic()
             return self.model
@@ -931,7 +943,7 @@ class Voice:
         log.info("starting the voice")
         if engine.caramel():
             return self.launch(None, HERE / "voice.log", [
-                str(engine.caramel()), "-I", str(HERE.parent / "voice" / "server.py"), "--torch", str(engine.OUR_CARAMEL),
+                str(engine.caramel()), "-I", str(HERE.parent / "voice" / "server.py"), "--caramel" if mac.MAC else "--torch", str(engine.OUR_CARAMEL),
                 "--port", str(CONFIG["voice_port"]), "--ttl", str(CONFIG["voice_ttl_s"])])
         d = CONFIG["caramel"].rstrip("/")
         cmd = (f"{sh(d + '/.venv/bin/python')} -I {sh(wsl_path(HERE.parent / 'voice' / 'server.py'))} --caramel {sh(d)} "
@@ -964,8 +976,9 @@ class Voice:
     def up(self, timeout=120):
         """wait_ready, and remembers for the settings when it isn't."""
         ok = self.wait_ready(timeout)
-        mine, other = ("Kokoro", "a Windows voice") if isinstance(self, KokoroVoice) else (
-            "Caramel", "Kokoro" if has_voice("kokoro") else "a Windows voice")
+        plain = "a Mac voice" if mac.MAC else "a Windows voice"
+        mine, other = ("Kokoro", plain) if isinstance(self, KokoroVoice) else (
+            "Caramel", "Kokoro" if has_voice("kokoro") else plain)
         self.lost = "" if ok else (f"{mine} didn't start, so {other} speaks for it. " + (
             "The log under General says why; or pick another voice here." if has_voice(mine.lower()) else "Set up gets it."))
         return ok
@@ -1057,6 +1070,7 @@ AUDIO = threading.Lock()   # PortAudio: one user at a time (playing, listing, re
 PA = threading.RLock()     # opening/closing streams vs rereading the device list
 MIC = {"open": 0}          # laptop mic streams open now: no rereading under them
 _outputs = {"at": 0.0, "names": []}
+SOUND = ("Core Audio",) if mac.MAC else ("Windows DirectSound", "MME", "Windows WASAPI")      # the sound APIs, the best first
 
 
 def output_names():
@@ -1071,7 +1085,7 @@ def output_names():
             rescan_outputs()
         apis = [a["name"] for a in sd.query_hostapis()]
         _outputs["names"] = [d["name"] for d in sd.query_devices() if d["max_output_channels"] > 0
-                             and apis[d["hostapi"]] == "Windows DirectSound" and d["name"] != "Primary Sound Driver"]
+                             and apis[d["hostapi"]] == SOUND[0] and d["name"] != "Primary Sound Driver"]
         return list(_outputs["names"])
     finally:
         AUDIO.release()
@@ -1095,7 +1109,7 @@ def input_names():
     with PA:
         apis = [a["name"] for a in sd.query_hostapis()]
         return [d["name"] for d in sd.query_devices() if d["max_input_channels"] > 0
-                and apis[d["hostapi"]] == "Windows DirectSound" and d["name"] != "Primary Sound Capture Driver"]
+                and apis[d["hostapi"]] == SOUND[0] and d["name"] != "Primary Sound Capture Driver"]
 
 
 def input_device(name):
@@ -1105,7 +1119,7 @@ def input_device(name):
     apis = [a["name"] for a in sd.query_hostapis()]
     found = [(i, apis[d["hostapi"]]) for i, d in enumerate(sd.query_devices())
              if d["max_input_channels"] > 0 and name.lower() in d["name"].lower()]
-    for api in ("Windows DirectSound", "MME"):
+    for api in SOUND[:2]:
         for i, a in found:
             if a == api:
                 return i
@@ -1125,7 +1139,7 @@ def output_device(name):
     apis = [a["name"] for a in sd.query_hostapis()]
     found = [(i, apis[d["hostapi"]]) for i, d in enumerate(sd.query_devices())
              if d["max_output_channels"] > 0 and name.lower() in d["name"].lower()]
-    for api in ("Windows DirectSound", "MME", "Windows WASAPI"):
+    for api in SOUND:
         for i, a in found:
             if a == api:
                 return i
@@ -1287,6 +1301,10 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
 
     def synth(self, text):
         import numpy as np
+        if mac.MAC:
+            with self.lock:
+                pcm = mac.say_pcm(text, CONFIG["voice"], CONFIG["robot_rate"])
+            return robotize(np.frombuffer(pcm, "<i2").astype(np.float32) / 32768, self.RATE)
         self.start()
         with self.lock:
             p = self.proc
@@ -1313,7 +1331,9 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
 
 
 def windows_voices():
-    """The voices System.Speech can use (SAPI's "Desktop" ones)."""
+    """The voices System.Speech can use (SAPI's "Desktop" ones); on a Mac those of `say`."""
+    if mac.MAC:
+        return mac.voices()
     import winreg
     names = []
     try:
@@ -1328,7 +1348,7 @@ def windows_voices():
 
 def windows_voice():
     found = windows_voices()
-    return next((n for n in found if "David" in n), found[0] if found else "")
+    return next((n for n in found if n in ("Daniel", "Samantha") or "David" in n), found[0] if found else "")
 
 
 if not CONFIG["voice"]:
@@ -1573,6 +1593,8 @@ def exe_of(pid):
 
 
 def process_alive(pid):
+    if mac.MAC:
+        return mac.alive(pid)
     ctypes, wintypes, _, k = _win()
     h = k.OpenProcess(0x1000, False, pid)
     if not h:
@@ -1615,6 +1637,8 @@ def windows_busy():
 
 def steam_game():
     """The Steam game running now, by name (Steam writes RunningAppID), or None."""
+    if mac.MAC:
+        return None
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
@@ -1634,6 +1658,8 @@ def find_game():
     """(name, pid) of a game running now, or None; pid 0 for a Steam game (it ends
     when Steam says so). A game from config "games" in front, even windowed; or
     anything in front and full screen that isn't a browser, player or desktop app."""
+    if mac.MAC:
+        return None                  # not spotted there yet
     name = steam_game()
     if name:
         return name, 0
@@ -2982,7 +3008,7 @@ class Brain:
         self.fast = False              # poll every second while a conversation is on
         self.on = True
         self.speak = False
-        self.buddy_ok = False
+        self.buddy_ok, self.buddy_why = False, ""
         self.loaded = False
         self.busy = False
         self.note = ""                 # why it can't think right now, e.g. "Bionic is closed"
@@ -3076,6 +3102,17 @@ class Brain:
         if self.changed:
             self.changed()
 
+    def cant_reach(self, e):
+        """Why the desk buddy doesn't answer, for the settings: a name nobody knows isn't a buddy that's off."""
+        e = getattr(e, "reason", e)
+        host = urllib.parse.urlparse(CONFIG["buddy"]).hostname or CONFIG["buddy"]
+        if isinstance(e, socket.gaierror):
+            return f"nothing on your network is called {host}: check the spelling"
+        if mac.MAC and getattr(e, "errno", 0) == errno.EHOSTUNREACH:
+            return ("macOS says there's no way to it. In System Settings, Privacy & Security, Local Network, switch Python on (that's "
+                    "Buddy), then quit Buddy and open it again. If it's on already, restart the Mac once. Is the desk buddy plugged in, and the Mac on the same WiFi?")
+        return ""
+
     def set_buddy(self, url):
         """A new address for the ESP32 buddy, or "" for none."""
         save_setting("buddy", url)
@@ -3093,9 +3130,14 @@ class Brain:
                 if self.buddy is not self.real:
                     log.info("found the buddy at %s", CONFIG["buddy"])
                     self.buddy = self.real
-                self.buddy_ok = BODY[0] = True
+                self.buddy_ok, self.buddy_why = True, ""
+                BODY[0] = True
                 return st
-            except Exception:
+            except Exception as e:
+                why = self.cant_reach(e)
+                if why != self.buddy_why:
+                    log.info("no desk buddy at %s: %s", CONFIG["buddy"], why or e)
+                self.buddy_why = why
                 if self.buddy is self.real:
                     log.info("lost the buddy: the laptop is the buddy until it's back")
                     # Its switches carry over, so nothing turns on or off by itself.
@@ -3911,7 +3953,7 @@ class Brain:
                 if done_:
                     done_("", path)
                 elif CONFIG["draw_open"] and told:
-                    os.startfile(path)
+                    open_path(path)
                 done = (f"done in {time.monotonic() - t:.0f} s! it's on your laptop's screen" if CONFIG["draw_open"]
                         else f"done in {time.monotonic() - t:.0f} s: it's in the chat")
                 # Only while that chat is the one in mind: it may be answering a friend now.
@@ -5016,7 +5058,7 @@ class Brain:
                     return None
                 log.exception("answer failed")
                 if "load failed" in str(e):
-                    return f"brain fog... ({model_name(model_now())} didn't load: is there room on the graphics card?)"
+                    return f"brain fog... ({model_name(model_now())} didn't load: is there room " + ("in memory" if mac.MAC else "on the graphics card") + f"?)"
                 return "brain fog..."
 
         late = False
@@ -5463,6 +5505,9 @@ class LiveTalk:
 
 def open_app_window(url, what, w=600, h=900):
     """A page as an app window (no address bar), else a browser tab."""
+    if mac.MAC:
+        log.info("opening the %s window", what)
+        return mac.open_window(url, "Buddy" if what == "app" else what.capitalize(), w, h)
     exe = app_browser()
     log.info("opening the %s window (%s)", what, exe or "a browser tab")
     if exe:
@@ -5476,7 +5521,8 @@ def open_app_window(url, what, w=600, h=900):
 # Everything you set now and then (presets, model, voices, devices, the switches) is
 # a page the brain serves on 127.0.0.1, opened as an Edge app window: the tray kept
 # growing until it was a 35-item maze. The tray keeps what changes daily.
-SETTINGS_PORTS = range(47814, 47820)      # next to the one-brain lock (47813)
+SETTINGS_PORTS = [p for p in range(47814, 47820) if p != LIVE_PORT]      # next to the one-brain lock (47813); on live talk's,
+                                          # Live talk opened this page instead of its own (2026-12-23)
 SETTINGS_KEYS = ("mode", "model", "gpu", "chat_ttl_s", "voice", "style", "speaker", "mic", "answer_length", "live_mic",
                  "live_who", "live_model", "live_voice", "draw_size", "draw_quality", "escalate")
 # Live talk's picks, (key, name, help): the settings window and the /live launcher show them.
@@ -5559,12 +5605,14 @@ def live_args():
 
 def live_lacks(voice, ask=True):
     """What live talk can't start without on this PC, for you to read, else ""."""
+    if mac.MAC and not can_run_itself():
+        return "live talk needs llama.cpp and a model: Set up in the settings gets both"
     if not engine.llama():
         return ("live talk needs an NVIDIA card and llama.cpp: Set up in the settings gets it, or it's the CUDA 12 runtime of LM Studio or Bionic "
                 "(it downloads that itself on a PC with such a card), or your own (Settings, Answers)")
-    if not engine.libs() and not installer.nvidia():
+    if not mac.MAC and not engine.libs() and not installer.nvidia():
         return "live talk needs an NVIDIA card. Without one there's still the chat, with a voice"
-    if not engine.libs():
+    if not mac.MAC and not engine.libs():
         return ("live talk needs CUDA 12's libraries: unpack the cudart zip from llama.cpp's downloads "
                 "(cudart-llama-bin-win-cuda-12...) into your llama.cpp folder")
     kind = "caramel" if voice == "caramel" else "kokoro"
@@ -5596,7 +5644,7 @@ ADVANCED = [
      "choices": [[7, "Fast"], [10, "Normal"], [16, "Best"]]},
     {"key": "kokoro_finish", "label": "Kokoro robot finish", "help": "for Kokoro voices that aren't a mode's own: 0 clean, 1 robotic",
      "range": [0, 1, 0.1]},
-    {"key": "robot_rate", "label": "Windows voice speed", "help": "the instant robot voices", "range": [-5, 5, 1]},
+    {"key": "robot_rate", "label": ("Mac" if mac.MAC else "Windows") + " voice speed", "help": "the instant robot voices", "range": [-5, 5, 1]},
     {"key": "stt_model", "label": "Whisper for questions", "help": "writes down what you asked; bigger is more accurate and slower",
      "choices": [["base", "Base"], ["small", "Small"], ["medium", "Medium"]]},
     {"key": "stt_live_model", "label": "Whisper while you talk", "help": "the quick one that guesses ahead",
@@ -5701,7 +5749,7 @@ class Settings:
                 if path in ("/api/photo", "/api/image") and self.headers.get("Sec-Fetch-Site") == "cross-site":
                     return self._out(403, "no")          # another site can't even show your pictures
                 if path == "/":
-                    page = (HERE / "settings.html").read_text(encoding="utf-8").replace("{{TOKEN}}", me.token).replace(
+                    page = mac.words((HERE / "settings.html").read_text(encoding="utf-8")).replace("{{TOKEN}}", me.token).replace(
                         "{{NEW}}", "" if CONFIG["welcomed"] else "new")
                     return self._out(200, page, "text/html; charset=utf-8")
                 if path == "/live":
@@ -5712,7 +5760,7 @@ class Settings:
                         self.send_header("Location", me.brain.live_talk.url)
                         self.end_headers()
                         return
-                    page = (HERE / "live_start.html").read_text(encoding="utf-8").replace("{{TOKEN}}", me.token)
+                    page = mac.words((HERE / "live_start.html").read_text(encoding="utf-8")).replace("{{TOKEN}}", me.token)
                     self.send_response(200)
                     self.send_header("Content-Type", "text/html; charset=utf-8")
                     self.send_header("X-Frame-Options", "DENY")
@@ -5741,12 +5789,12 @@ class Settings:
                     return self._out(200, xmas.png(), "image/png", 86400)
                 if path == "/orb.png":
                     return self._out(200, pet.orb_noise(), "image/png", 86400)
-                if (m := re.fullmatch(r"/meet/([a-z0-9_]+)\.ogg", path)) and (HERE / "meet" / (m[1] + ".ogg")).is_file():
-                    return self._out(200, (HERE / "meet" / (m[1] + ".ogg")).read_bytes(), "audio/ogg", 86400)
+                if (m := re.fullmatch(r"/meet/([a-z0-9_]+)\.mp3", path)) and (HERE / "meet" / (m[1] + ".mp3")).is_file():
+                    return self._out(200, (HERE / "meet" / (m[1] + ".mp3")).read_bytes(), "audio/mpeg", 86400)
                 if path.startswith("/katex/") and (f := katex_file(path)):
                     return self._out(200, f.read_bytes(), KATEX_TYPES[f.suffix], 86400)
                 if path == "/chat":
-                    page = (HERE / "chat.html").read_text(encoding="utf-8").replace("{{TOKEN}}", me.token)
+                    page = mac.words((HERE / "chat.html").read_text(encoding="utf-8")).replace("{{TOKEN}}", me.token)
                     return self._out(200, page, "text/html; charset=utf-8")
                 if path == "/api/chat":
                     return self._out(200, me.chat(q.get("v")))
@@ -5843,11 +5891,17 @@ class Settings:
         class Server(ThreadingHTTPServer):
             # Python's default lets several programs share a port on Windows: a second brain
             # then took half the first one's requests, and the fallback ports never came up.
-            allow_reuse_address = False
+            # On a Mac it only means a port that was closed a moment ago: without it, a quick restart had to move.
+            allow_reuse_address = mac.MAC
             daemon_threads = True
 
+            def handle_error(self, request, client_address):
+                if not isinstance(sys.exc_info()[1], ConnectionError):       # a page that was just closed is no error
+                    super().handle_error(request, client_address)
+
             def server_bind(self):
-                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                if not mac.MAC:                  # there a port has one owner anyway
+                    self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
                 super().server_bind()
 
         for port in SETTINGS_PORTS:
@@ -6000,7 +6054,7 @@ class Settings:
         b = self.brain
         self.seen = time.monotonic()
         goto, self.goto = self.goto, None
-        return {"testing": b.testing.locked(), "born": BORN, "buddy_login": bool(buddy_login()), "status": b.status, "goto": goto, "fresh": self.fresh, "color": state_color(b), "buddy_ok": b.buddy_ok, "on": b.on,
+        return {"testing": b.testing.locked(), "born": BORN, "buddy_login": bool(buddy_login()), "status": b.status, "goto": goto, "fresh": self.fresh, "color": state_color(b), "buddy_ok": b.buddy_ok, "buddy_why": getattr(b, "buddy_why", ""), "on": b.on,
                 "voice_lost": getattr({"caramel": b.voice, "kokoro": b.kokoro}.get(speech_kind()), "lost", ""), "speak": b.speak, "loaded": b.loaded, "loading": b.warming,
                 "buddy_url": CONFIG["buddy"], "server": CONFIG["server"], "genius_model": CONFIG["genius_model"],
                 "llama_dir": CONFIG["llama_dir"], "models_dir": CONFIG["models_dir"],
@@ -6042,7 +6096,7 @@ class Settings:
                 "advanced": ADVANCED,
                 "voices": ([[k, v, "Caramel: graphics card, the most natural" if has_voice("caramel") else "Caramel: not here yet, Set up gets it"] for k, v in CARAMEL_VOICES.items()] +
                            [[k, v, "Kokoro: quicker" + (" (graphics card)" if CONFIG["kokoro_device"] == "cuda" and not engine.kokoro() else " (CPU)")] for k, v in KOKORO_VOICES.items()] +
-                           [[n, n.replace("Microsoft ", "").replace(" Desktop", ""), "Windows robot: instant"]
+                           [[n, n.replace("Microsoft ", "").replace(" Desktop", ""), ("Mac" if mac.MAC else "Windows") + " robot: instant"]
                             for n in robots]),
                 "outputs": outs, "speaker": chosen_device(outs, CONFIG["speaker"]),
                 "live_mic": chosen_device(ins, CONFIG["live_mic"]),
@@ -6063,7 +6117,7 @@ class Settings:
         if has_voice(p["kind"]):
             return info
         parts = info.split(" · ")
-        parts[1] = (("Kokoro" if has_voice("kokoro") else "a Windows voice") + " until you add "
+        parts[1] = (("Kokoro" if has_voice("kokoro") else "a Mac voice" if mac.MAC else "a Windows voice") + " until you add "
                     + p["kind"].capitalize() + " under Set up")
         return " · ".join(parts)
 
@@ -6141,7 +6195,7 @@ class Settings:
         code = ("import tkinter as tk, sys; from tkinter import filedialog; sys.stdout.reconfigure(encoding='utf-8'); r = tk.Tk(); r.withdraw(); "
                 "r.attributes('-topmost', True); print(filedialog.askdirectory(parent=r, mustexist=True, title='A folder Buddy may read in'))")
         try:
-            got = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600, creationflags=NO_WINDOW).stdout.strip()
+            got = mac.pick_folder() if mac.MAC else subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=600, creationflags=NO_WINDOW).stdout.strip()
             if got:
                 self.set("folders", CONFIG["folders"] + [got])
             self.folder_note = ""
@@ -6277,13 +6331,13 @@ class Settings:
         elif action == "open_drawings":
             v = memory.vault(CONFIG) / "Drawings"
             v.mkdir(parents=True, exist_ok=True)
-            os.startfile(v)
+            open_path(v)
         elif action == "open_vault":
             v = memory.vault(CONFIG)
             v.mkdir(parents=True, exist_ok=True)
-            os.startfile(v)
+            open_path(v)
         elif action == "discord_token":
-            os.startfile(b.discord.token_file())
+            open_path(b.discord.token_file())
         elif action == "discord_invite":
             if b.discord.invite():
                 webbrowser.open(b.discord.invite())
@@ -6300,7 +6354,7 @@ class Settings:
             import shortcut
             shortcut.make(sys.modules[__name__])
         elif action == "open_log":
-            os.startfile(HERE / "brain.log")
+            open_path(HERE / "brain.log")
         elif action == "open_dashboard":
             if CONFIG["buddy"]:
                 webbrowser.open(CONFIG["buddy"] + "/#chat")
@@ -6327,6 +6381,8 @@ APP_BROWSERS = {"msedge.exe", "chrome.exe", "brave.exe", "vivaldi.exe", "chromiu
 def app_browser():
     """A browser that can open an app window: Edge, else a Chromium-based one, the default
     browser first; None otherwise."""
+    if mac.MAC:
+        return None
     import shlex
     import winreg
 
@@ -6368,6 +6424,8 @@ def open_settings(port, pane="general"):
 
 def raise_window(title):
     """Bring our app window (a Chromium one titled exactly `title`) to the front."""
+    if mac.MAC:
+        return mac.raise_window(title)
     ctypes, wintypes, u, _ = _win()
     found = []
     def each(h, _):
@@ -6412,6 +6470,8 @@ def bionic_updating():
     The shortcut opened Bionic 6 s into such an install (2026-12-18): the running app
     locked its files, the installer stopped halfway, and Bionic then failed to start
     with "Cannot find module ...\\.webpack-bionic\\...\\index.js"."""
+    if mac.MAC:
+        return False
     out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True,
                          errors="replace", creationflags=NO_WINDOW).stdout
     return bool(re.search(r'^"(Bionic|LM-Studio)-[\d.]+-\d+-win32[^"]*\.exe"', out, re.M | re.I))
@@ -6435,12 +6495,14 @@ def open_bionic(why):
         return
     if not exe.exists():
         log.info("Bionic isn't at %s", exe)
+    elif mac.MAC:
+        mac.open_path(exe)
     elif not (exe.parent / "resources" / "app" / ".webpack-bionic" / "main" / "index.js").exists():
         log.info("Bionic's program files are incomplete (an update stopped halfway?): reinstall it, "
                  "e.g. with %%LOCALAPPDATA%%\\lm-studio-updater\\pending\\Bionic-*.exe; not opening it")
     else:
         log.info("opening Bionic (%s)", why)
-        os.startfile(exe)
+        open_path(exe)
 
 
 def start_bionic_if_closed():
@@ -6471,6 +6533,8 @@ def main():
         log.info("already running")
         return
 
+    if mac.MAC:
+        mac.ours_first()
     import pystray
 
     brain = Brain()
@@ -6523,10 +6587,11 @@ def main():
     brain.pet.open_app = settings.open
     brain.line.watch.append(brain.pet.heard)
     SAID.append(brain.pet.said)
-    CHATS.append(brain.chat.heard)
     if not CONFIG["welcomed"]:
         brain.pet.away_until = time.monotonic() + 25     # it meets you in the window first
     brain.pet.start()
+
+    CHATS.append(brain.chat.heard)
 
     # What changes day to day; the rest is in the settings window (a left click opens it).
     menu = pystray.Menu(
@@ -6551,7 +6616,7 @@ def main():
                                              if brain.live_talk.busy() else brain.live_talk.start())),
         pystray.Menu.SEPARATOR,
         # One app window, opened at a section (a left click on the icon: the chat).
-        pystray.MenuItem("Chat... (opens a browser window)", lambda icon, item: settings.open("chat"),
+        pystray.MenuItem("Chat..." if mac.MAC else "Chat... (opens a browser window)", lambda icon, item: settings.open("chat"),
                          default=True),
         pystray.MenuItem("Desk buddy... (its dashboard)", lambda icon, item: settings.open("buddy"),
                          visible=lambda item: bool(CONFIG["buddy"])),
@@ -6573,6 +6638,9 @@ def main():
 
     brain.changed = changed
     brain.refresh_menu = icon.update_menu
+    if mac.MAC:
+        brain.changed, brain.refresh_menu = (lambda: mac.on_main(changed)), (lambda: mac.on_main(icon.update_menu))
+        mac.when_opened_again(lambda: settings.open("chat"))
     threading.Thread(target=brain.run, name="worker", daemon=True).start()
     icon.run()
     log.info("quit")

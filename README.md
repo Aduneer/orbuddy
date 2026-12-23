@@ -2,7 +2,7 @@
 
 ![Buddy's personalities: nine glass orbs with eyes, each its own colour](docs/img/orbs.jpg)
 
-A local AI companion for a Windows laptop: it chats, talks, draws, remembers, uses your apps
+A local AI companion for your Windows PC or Mac: it chats, talks, draws, remembers, uses your apps
 when you ask, and lives on your screen as a small glass orb. If you like soldering, it also
 gets a body: a pair of eyes on your desk, built around an ESP32.
 
@@ -60,15 +60,15 @@ its face talks along with the voice. It works alone too, without the laptop.
 
 | | |
 |---|---|
-| Windows 11, 64-bit | the app is Windows only |
+| Windows 11, 64-bit, or a Mac | a Mac needs an Apple chip (M1 or newer) and macOS 14: [what's different there](MAC.md) |
 | 8 GB of RAM | the least the smaller model should manage with; tried only with 16. Without a graphics card it answers, only slower |
-| A browser | Buddy's window is drawn by one: Edge, which Windows has, or Chrome, Brave, Vivaldi, Helium and the like. With only Firefox it opens as a tab |
+| A browser (Windows) | Buddy's window is drawn by one: Edge, which Windows has, or Chrome, Brave, Vivaldi, Helium and the like. With only Firefox it opens as a tab |
 | Disk space | 9 GB free for Set up with the smaller model and an NVIDIA card, 11 with the bigger one; some of that comes back once it's done |
 | Python | nothing to do: `Start Buddy` gets Buddy its own if there's none (tested with 3.15; 3.12 and newer should work) |
 | Microsoft's Visual C++ runtime | most PCs have it. If yours doesn't, `Start Buddy` says so and where to get it |
 | A chat model | **Set up** downloads one: Gemma 4 E2B or E4B, whichever suits your PC. [LM Studio](https://lmstudio.ai), Bionic (its newer app), Ollama or your own llama.cpp work instead |
 
-**For everything**, add:
+**For everything** on Windows, add (on a Mac, 16 GB of memory):
 
 | | |
 |---|---|
@@ -80,6 +80,8 @@ It was built on one laptop (RTX 3060 6 GB, 16 GB of RAM) and hasn't been tried o
 yet: other cards, or none, should work for the chat but are untested. If something doesn't work on yours, please open an issue.
 
 ## Start
+
+On a Mac it's one line in the Terminal: [Buddy on a Mac](MAC.md). On Windows:
 
 1. Download **[Buddy-Windows.zip](../../releases/latest/download/Buddy-Windows.zip)**. Right-click it, **Extract All**.
    Inside is a folder called `Buddy`: put it where it can stay, your user folder for example.

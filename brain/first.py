@@ -92,6 +92,9 @@ def prompt(kind, more=""):
 
 def idle_s():
     """Seconds since the laptop's mouse or keyboard was last touched."""
+    import mac
+    if mac.MAC:
+        return mac.idle_s()
     import ctypes
 
     class Last(ctypes.Structure):

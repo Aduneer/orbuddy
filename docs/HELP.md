@@ -1,5 +1,7 @@
 # Help: problems, updating, removing
 
+On a Mac? [Buddy on a Mac](../MAC.md) has starting, updating, removing and what to do when something's wrong.
+
 - [When something doesn't work](#when-something-doesnt-work)
 - [Updating](#updating)
 - [Where Buddy keeps things](#where-buddy-keeps-things)
@@ -103,7 +105,7 @@ LM Studio and its models are left as they were. If you only want the space back,
 
 ## What it can't do
 
-- Windows 11 only, and English only.
+- Windows 11 and Macs with an Apple chip only, and English only.
 - It has run on one laptop so far (RTX 3060 with 6 GB, 16 GB of RAM). AMD and Intel graphics, PCs without a graphics card, and other NVIDIA cards are
   untested. Live talk, pictures and Caramel need an NVIDIA card.
 - The models are small. They make things up, miscount and misunderstand: don't rely on them for anything that matters.

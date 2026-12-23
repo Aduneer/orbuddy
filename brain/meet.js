@@ -5,7 +5,7 @@
    makes a sound until meet() starts it, and it all stops with it. */
 'use strict';
 const Meet = (() => {
-// ── What it says. meet/<name>.ogg is the same line, spoken; one that's missing is only written. ──
+// ── What it says. meet/<name>.mp3 is the same line, spoken; one that's missing is only written. ──
 const LINES = {
   hi: 'Oh. Hi.', me: 'I\u2019m Buddy. I live on your computer now.', promise: 'I run right here on your PC. No account, no subscription.',
   you: 'And you are?', nice: 'Nice to meet you.', offer: 'Want to see where everything is?', again: 'Oh. You\u2019re back!',
@@ -179,7 +179,7 @@ async function fly(x, y, o = {}){
 // ── Its voice: spoken lines if they're there, and only after a click (browsers insist; so would we). ──
 let ac = null, an = null, src = null; const clips = {};
 const wake = () => { if(!ac && window.AudioContext){ ac = new AudioContext(); an = ac.createAnalyser(); an.fftSize = 512; an.connect(ac.destination) } if(ac && ac.state === 'suspended') ac.resume() };
-async function clip(id){ if(!(id in clips)) clips[id] = fetch('/meet/' + id + '.ogg?2').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).catch(() => null); return clips[id] }
+async function clip(id){ if(!(id in clips)) clips[id] = fetch('/meet/' + id + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).catch(() => null); return clips[id] }
 const hush = () => { if(src){ try{ src.stop() }catch(e){} src = null } B.level = 0 };
 async function speak(id){
   hush(); if(mute || !ac || ac.state !== 'running') return 0;
@@ -337,7 +337,7 @@ async function brain(){
   if(!u.busy && !u.error){
     await say('look', {gap: 400}); B.aim = [0, 5];
     const v = u.hw.vram, big = Math.round(v), id = 'hw' + big;
-    if(u.hw.card || !v) await say(v < 4.5 ? 'hwcpu' : LINES[id] ? id : v >= 7.5 ? 'hwbig' : 'hwmid', {gap: 500});
+    if(u.mac ? u.hw.ram >= 15 : u.hw.card || !v) await say(u.mac ? 'hwmid' : v < 4.5 ? 'hwcpu' : LINES[id] ? id : v >= 7.5 ? 'hwbig' : 'hwmid', {gap: 500});
     B.aim = null;
     if(u.chat){ await say(/closed/.test(S.note || '') ? 'closed' : 'got', {gap: 400}); await say('voice', {ask: 1}) } else await say(u.voice ? 'brain' : 'need', {ask: 1});
   }

@@ -9,6 +9,7 @@ The server starts on the first drawing and stops after a few idle minutes: it ho
 
 import base64
 import ctypes
+import http.client
 import json
 import os
 import re
@@ -20,9 +21,10 @@ from datetime import datetime
 from pathlib import Path
 
 import engine
+import mac
 
 HOME = Path.home() / ".buddy" / "draw"
-SD = HOME / "sd" / "sd-server.exe"
+SD = HOME / "sd" / ("sd-server" if mac.MAC else "sd-server.exe")
 MODELS = HOME / "models"
 FILES = {"diffusion": "z_image_turbo-Q4_K.gguf", "llm": "qwen3-4b-Q4_K_M.gguf", "vae": "ae.safetensors"}
 PORT = 18095
@@ -35,7 +37,7 @@ WRITER = "gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf"
 JUDGE_PORT = 18097
 JUDGE = "gemma-4-E2B-it-Q4_K_M.gguf"
 UNCENSORED = re.compile(r"uncensor|abliterat|heretic|unfiltered|nsfw|dolphin|lewd|erotic|unhinged", re.I)
-NO_WINDOW = 0x08000000
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 # What asks for a picture: a request ("draw me...", "can you paint...", "a picture of..."), not
 # "I'm drawing a blank" or "how do I paint a wall". Plots and diagrams stay with live talk's whiteboard.
@@ -170,6 +172,8 @@ class Drawer:
     @staticmethod
     def room():
         """What's free now: GB on the card (0 when it can't be told), GB of RAM."""
+        if mac.MAC:
+            return 0.0, mac.ram_gb() / 2
         try:
             card = int(subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"], capture_output=True,
                                       text=True, timeout=5, creationflags=NO_WINDOW).stdout.split()[0]) / 1024
@@ -202,7 +206,12 @@ class Drawer:
              "--attn-type", "flash", "--vae-tiling",
              # keeps 0.3 GB of the card free and streams the rest from RAM: with no budget,
              # beside live talk it spilled into shared memory and 8 steps took 77 s
-             "--max-vram", vram],
+             "--max-vram", vram] if not mac.MAC else
+            # A Mac's chip and processor share the memory: the files are read as they're needed, and a part is let go before the next.
+            [str(SD), "--listen-ip", "127.0.0.1", "--listen-port", str(PORT),
+             "--diffusion-model", str(MODELS / FILES["diffusion"]), "--llm", str(MODELS / FILES["llm"]),
+             "--vae", str(MODELS / FILES["vae"]), "--offload-to-cpu", "--mmap", "--cfg-scale", "1.0", "--attn-type", "flash", "--vae-tiling",
+             *os.environ.get("BUDDY_SD", "").split()],           # the tests' Mac has no chip that can draw: "--backend cpu"
             cwd=str(SD.parent), env=env, stdout=open(HOME / "sd-server.log", "wb"), stderr=subprocess.STDOUT,
             creationflags=NO_WINDOW)
         if self.wrap:
@@ -335,8 +344,11 @@ class Drawer:
                         "cfg_scale": 1.0, "seed": seed, "batch_size": 1}
                 req = urllib.request.Request(f"http://127.0.0.1:{PORT}/sdapi/v1/txt2img", json.dumps(body).encode(),
                                              {"Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=600) as r:
-                    out = json.load(r)
+                try:
+                    with urllib.request.urlopen(req, timeout=1800 if mac.MAC else 600) as r:
+                        out = json.load(r)
+                except (http.client.HTTPException, ConnectionError):
+                    raise RuntimeError("the drawing model stopped, probably out of memory (~/.buddy/draw/sd-server.log): try the small size, or close some apps") from None
                 png = base64.b64decode(out["images"][0])
                 self.log(f"drawing: {size[0]}x{size[1]} in {time.monotonic() - t:.1f} s: {prompt[:80]}")
                 return png

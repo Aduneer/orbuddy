@@ -9,6 +9,8 @@ import re
 import time
 from ctypes import wintypes
 
+import mac
+
 # "What's on my screen?", "what does this error mean" with nothing after it. Not "lock my
 # screen" or "is my screen too bright".
 SCREEN_ASK = re.compile(
@@ -171,6 +173,8 @@ def windows():
 def window_of(app, sure=False):
     """The front window of an app by its Start-menu name, or None. By its program; by its
     title too for apps in a host process (Calculator), unless `sure` (before typing)."""
+    if mac.MAC:
+        return None
     name = app.lower()
     exe = EXES.get(name, re.sub(r"[^a-z0-9+]", "", name))
     for h, title, pid in windows():
@@ -211,6 +215,8 @@ def front(h):
 def capture():
     """(JPEG, title) of the window you're in: the front one that isn't the buddy's own.
     PrintWindow, so nothing lying over it (the pet, our window) is in the picture."""
+    if mac.MAC:
+        return mac.capture()
     from PIL import Image
     old = U.SetThreadDpiAwarenessContext(-4)           # real pixels on a scaled screen
     try:
@@ -258,6 +264,8 @@ def _open_clip():
 def clip_read():
     """("text", str), ("image", JPEG), ("secret", None) for what's marked as private, as most
     password managers do (not every program does), or ("", None)."""
+    if mac.MAC:
+        return mac.clip_read()
     if not _open_clip():
         return "", None
     try:
@@ -335,6 +343,8 @@ def clip_put(items, quiet=("CanIncludeInClipboardHistory", "CanUploadToCloudClip
 
 
 def clip_write(text):
+    if mac.MAC:
+        return mac.clip_write(text)
     data = text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-16-le") + b"\0\0"
     h = K.GlobalAlloc(2, len(data))                    # GMEM_MOVEABLE: the clipboard's from then on
     ctypes.memmove(K.GlobalLock(h), data, len(data))
@@ -413,7 +423,7 @@ def keystrokes(text, layout=0, caps=False):
 
 def esc():
     """Esc pressed now or since last asked."""
-    return bool(U.GetAsyncKeyState(0x1B) & 0x8001)
+    return not mac.MAC and bool(U.GetAsyncKeyState(0x1B) & 0x8001)
 
 
 def _held():

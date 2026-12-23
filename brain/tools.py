@@ -12,6 +12,7 @@ import operator
 import os
 import re
 import stat
+import sys
 from pathlib import Path
 
 STATES = ("off", "ask", "on")
@@ -140,7 +141,10 @@ def folder_ok(value):
         raise ValueError("a folder that's there")
     d = d.resolve()
     home = Path.home().resolve()
-    system = [Path(os.environ[k]).resolve() for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(k)]
+    if sys.platform == "darwin":
+        system = [Path(p).resolve() for p in ("/System", "/Library", "/usr", "/bin", "/sbin", "/etc", "/Applications", home / "Library")]
+    else:
+        system = [Path(os.environ[k]).resolve() for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(k)]
     if d == Path(d.anchor) or d == home or d in home.parents or any(d == s or s in d.parents for s in system):
         raise ValueError("a folder of your own, not a whole drive, your whole user folder or Windows' own")
     return str(d)
@@ -150,7 +154,10 @@ def _inside(p, root):
     """p itself, unless it's hidden or a link that leads out of root."""
     try:
         s = os.lstat(p)
-        if s.st_file_attributes & (stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM):
+        if sys.platform == "darwin":
+            if p.name.startswith(".") or s.st_flags & stat.UF_HIDDEN:
+                return False
+        elif s.st_file_attributes & (stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM):
             return False
         real = p.resolve()
         return real == root or root in real.parents

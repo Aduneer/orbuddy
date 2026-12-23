@@ -411,7 +411,7 @@ def start_llama(name):
     # waited 0.8 s for a slot.
     p = subprocess.Popen([str(llama / engine.EXE), "-m", str(model), "--port", str(PORT),
                           "-ngl", "99", "-c", "24576", "-np", "4", "-t", "2", "--reasoning-budget", "0", *extra],
-                         env=dict(os.environ, PATH=engine.path(server=True)), stdout=log, stderr=subprocess.STDOUT, creationflags=0x08000000)
+                         env=dict(os.environ, PATH=engine.path(server=True)), stdout=log, stderr=subprocess.STDOUT, creationflags=bb.NO_WINDOW)
     if not tie_to_us(p):
         say("couldn't tie llama-server to us: it may outlive a crash")
     for _ in range(120):
@@ -478,6 +478,7 @@ def clean(t):
     renders it, the voice says it: mathspeak)."""
     t, back = ms.held(t)
     t = re.sub(r"\*[^*\n]+? [^*\n]+?\*", " ", t)      # "*a quick wiggle*": an action, not to be read out
+    t = re.sub(r"\*(?:blink|wiggle|giggle|nod|wink|bounce|wave|shrug|hop|spin|smile|grin|sigh|yawn)(?:s|es)?\*", " ", t, flags=re.I)
     t = re.sub(r"\([^)]*\)|\[[^\]]*\]|\*+|#+|_{2,}", " ", t)
     return back(re.sub(r"\s+", " ", t).strip())
 
@@ -1779,9 +1780,9 @@ class Ears:
         # at once then stalled for 30 s to forever. Without Caramel both ran in ~0.1 s.
         # Retested with Whisper int8 and a 2048 context: no stall with any model (Whisper
         # 0.11-0.17 s a pass beside Caramel). --stt-cpu for tiny.en on the CPU if it stalls.
-        gpu = "--stt-cpu" not in sys.argv
+        gpu = "--stt-cpu" not in sys.argv and not bb.mac.MAC
         self.whisper = bb.whisper(STT[0] if gpu else "tiny.en", device="cuda" if gpu else "cpu",
-                                  compute_type="int8_float16" if gpu else "int8", cpu_threads=8)
+                                  compute_type="int8_float16" if gpu else "int8", cpu_threads=bb.mac.cores() if bb.mac.MAC else 8)
         WHISPER.append(self.whisper)
         self.hang, self.hang_done = hang, hang_done
         self.reset()
@@ -2564,7 +2565,7 @@ def main():
                 mics = [(i, d["name"]) for i, d in enumerate(sd.query_devices())
                         if d["max_input_channels"] > 0 and args.mic and args.mic.lower() in d["name"].lower()]
                 mic = mics[0][0] if mics else None
-                say(f"mic: {mics[0][1] if mics else 'Windows default'}")
+                say(f"mic: {mics[0][1] if mics else 'the default one'}")
                 stream = sd.InputStream(samplerate=RATE, channels=1, dtype="float32", device=mic,
                                         blocksize=FRAME * 5, callback=lambda d, f, t, s: q.put(d[:, 0].copy()))
             with stream:

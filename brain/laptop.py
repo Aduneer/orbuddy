@@ -13,22 +13,29 @@ the model's idea), in a new note, and stops when you press Esc or go to another 
 import ctypes
 import difflib
 import json
+import os
 import re
 import subprocess
 import threading
 import time
 
 import desktop
+import mac
 
 # Virtual-key codes of the media keys a keyboard has.
 KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1, "mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF}
 STEP = 2                       # each volume key press moves Windows' volume by 2 points
-DEFAULT_APPS = ["Calculator", "Clock", "Notepad", "File Explorer", "Task Manager", "Settings", "Spotify",
+DEFAULT_APPS = ["Calculator", "Clock", "Notes", "TextEdit", "Finder", "Activity Monitor", "System Settings", "Music", "Spotify",
+                "Discord", "Obsidian", "Steam", "Visual Studio Code"] if mac.MAC else ["Calculator", "Clock", "Notepad", "File Explorer", "Task Manager", "Settings", "Spotify",
                 "Discord", "Obsidian", "Steam", "Visual Studio Code"]
 ALIASES = {"note pad": "Notepad", "explorer": "File Explorer", "files": "File Explorer", "file explorer": "File Explorer",
            "vs code": "Visual Studio Code", "vscode": "Visual Studio Code", "code": "Visual Studio Code",
            "calc": "Calculator", "timer app": "Clock", "alarms": "Clock", "task manager": "Task Manager"}
-NO_WINDOW = 0x08000000
+if mac.MAC:
+    ALIASES = {"files": "Finder", "file explorer": "Finder", "explorer": "Finder", "vs code": "Visual Studio Code", "vscode": "Visual Studio Code",
+               "code": "Visual Studio Code", "calc": "Calculator", "timer app": "Clock", "alarms": "Clock", "task manager": "Activity Monitor",
+               "settings": "System Settings", "text edit": "TextEdit"}
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 _START = {"at": -1e9, "apps": {}}
 _LOCK = threading.Lock()
 
@@ -46,6 +53,9 @@ def start_apps():
     """{Start-menu name: AppID}, read at most every 10 minutes (~1 s through PowerShell)."""
     with _LOCK:
         if time.monotonic() - _START["at"] < 600 and _START["apps"]:
+            return _START["apps"]
+        if mac.MAC:
+            _START.update(at=time.monotonic(), apps=mac.apps())
             return _START["apps"]
         try:
             out = subprocess.run(["powershell", "-NoProfile", "-Command",
@@ -133,6 +143,9 @@ def open_app(cfg, name):
     if not app:
         ok = allowed_apps(cfg)
         return False, f"\"{name}\" isn't an app you're allowed to open (only: {', '.join(ok) or 'none'})"
+    if mac.MAC:
+        ok = mac.open_app(start_apps()[app])
+        return ok, f"opened {app}" if ok else f"{app} didn't open"
     h = desktop.window_of(app)
     if h and desktop.front(h):
         return True, f"{app} was open already: brought it to the front"
@@ -142,7 +155,7 @@ def open_app(cfg, name):
 
 # ------------------------------------------------------------------ typing
 
-TYPE_APPS = ["Notepad", "Obsidian"]
+TYPE_APPS = [] if mac.MAC else ["Notepad", "Obsidian"]
 # Words typed here could run, delete or change things.
 NEVER_TYPE = re.compile(r"terminal|powershell|command prompt|\bcmd\b|\bbash\b|\bwsl\b|ubuntu|console|registry|"
                         r"task manager|settings|control panel|file explorer|\brun\b|services|password|keepass|warden", re.I)
@@ -267,6 +280,8 @@ def no_typing(cfg, app):
 
 def write_in(cfg, app, text, go_on=False):
     """Types text into an allowed app, opening it if needed. (ok, what happened)."""
+    if mac.MAC:
+        return False, "typing into apps doesn't work on a Mac yet"
     if no_typing(cfg, app):
         return False, no_typing(cfg, app)
     text = "".join(c for c in text.replace("\r\n", "\n") if c == "\n" or c >= " " and c != "\x7f").strip()[:TYPE_MAX]
@@ -308,7 +323,7 @@ def media(action):
               "back": "previous"}.get(action, action)
     if action not in ("play_pause", "next", "previous"):
         return False, f"no such media action: {action}"
-    press(action)
+    mac.media(action) if mac.MAC else press(action)
     return True, {"play_pause": "pressed play/pause", "next": "skipped to the next track",
                   "previous": "went back a track"}[action]
 
@@ -316,7 +331,7 @@ def media(action):
 def volume(change, amount=None):
     """up/down by `amount` points (default 10), set to `amount` percent, or mute (toggles)."""
     if change == "mute":
-        press("mute")
+        mac.volume("mute") if mac.MAC else press("mute")
         return True, "muted or unmuted the laptop's sound"
     try:
         n = int(amount) if amount is not None else (10 if change in ("up", "down") else None)
@@ -324,16 +339,20 @@ def volume(change, amount=None):
         n = None
     if change == "set" and n is not None:
         n = max(0, min(100, n))
+        if mac.MAC:
+            return mac.volume("set", n), f"set the laptop's volume to {n}%"
         press("volume_down", 100 // STEP)    # to 0 (it can't be read without COM), then up
         press("volume_up", round(n / STEP))
         return True, f"set the laptop's volume to {n}%"
     if change in ("up", "down"):
         n = max(STEP, min(100, n or 10))
+        if mac.MAC:
+            return mac.volume(change, n), f"turned the laptop's volume {change} by {n}%"
         press("volume_" + change, max(1, round(n / STEP)))
         return True, f"turned the laptop's volume {change} by {n}%"
     return False, f"no such volume change: {change}"
 
 
 def lock():
-    ctypes.windll.user32.LockWorkStation()
+    mac.lock() if mac.MAC else ctypes.windll.user32.LockWorkStation()
     return True, "locked the laptop's screen"

@@ -1,6 +1,7 @@
 """The Tools page: the calculator, files in your folders, and the web, with nothing really fetched."""
 
 import json
+import os
 import shutil
 import subprocess
 import threading
@@ -65,13 +66,16 @@ class Folders(unittest.TestCase):
 
     def test_no_way_out(self):
         link = self.mine / "way out"
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(self.top / "out")], capture_output=True)
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(self.top / "out")], capture_output=True)
+        else:
+            link.symlink_to(self.top / "out")
         self.assertTrue(link.exists())
         try:
             self.assertEqual(self.ask("read other.txt"), ("none", "other.txt"))
             self.assertNotIn("way out", tools.listing(self.mine)[0])
         finally:
-            link.rmdir()
+            link.rmdir() if os.name == "nt" else link.unlink()
         self.assertNotIn("password", tools.listing(self.mine)[0])
 
     def test_folders(self):

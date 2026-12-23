@@ -7,13 +7,15 @@ import os
 import re
 from pathlib import Path
 
+import mac
+
 CONFIG = {"llama_dir": "", "models_dir": ""}      # the brain puts its own here
 BACKENDS = Path.home() / ".lmstudio" / "extensions" / "backends"
 LM_MODELS = Path.home() / ".lmstudio" / "models"
 BUDDY = Path.home() / ".buddy"
 OUR_LLAMA, OUR_MODELS, OUR_KOKORO, OUR_CARAMEL = BUDDY / "llama", BUDDY / "models", BUDDY / "kokoro", BUDDY / "caramel"
 KOKORO_OK = "ready.txt"       # written once the voice is all in
-EXE = "llama-server.exe"
+EXE = "llama-server" if mac.MAC else "llama-server.exe"
 CUDA = "cublas64_12.dll"      # Whisper on the card needs CUDA 12's, whatever llama.cpp was built with
 
 
@@ -36,6 +38,8 @@ def llama():
     for d in (d, OUR_LLAMA):
         if d and (d / EXE).is_file():
             return d
+    if mac.MAC:
+        return newest("llama.cpp-mac-arm64-*", EXE)
     return newest("llama.cpp-win-x86_64-nvidia-cuda12-avx2-*", EXE)
 
 
@@ -76,8 +80,12 @@ def caramel():
     return voice_python(OUR_CARAMEL)
 
 
+def python_in(venv):
+    return venv / "bin" / "python" if mac.MAC else venv / "Scripts" / "python.exe"
+
+
 def voice_python(folder):
-    exe = folder / ".venv" / "Scripts" / "python.exe"
+    exe = python_in(folder / ".venv")
     return exe if exe.is_file() and (folder / KOKORO_OK).is_file() else None
 
 

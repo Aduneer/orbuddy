@@ -26,6 +26,7 @@ import math
 import os
 import queue
 import random
+import sys
 import threading
 import time
 from ctypes import wintypes
@@ -208,6 +209,17 @@ def orb_noise():
     b = io.BytesIO()
     Image.fromarray((a * 255 + 0.5).astype(np.uint8)).save(b, "PNG")
     return b.getvalue()
+
+
+def fine_clock(on):
+    """Windows' clock ticks 64 times a second: too coarse to fly by."""
+    m = ctypes.WinDLL("winmm")
+    m.timeBeginPeriod(1) if on else m.timeEndPeriod(1)
+
+
+def app_in_front():
+    fg = ctypes.windll.user32.GetForegroundWindow()
+    return bool(fg and window_text(fg) == "Buddy" and window_text(fg, True) == "Chrome_WidgetWin_1")
 
 
 def cursor():
@@ -1049,7 +1061,7 @@ class Pet:
         far = math.hypot(b[0] - a[0], b[1] - a[1])
         self.flight = {"t0": now, "a": a, "b": b, "s": min(1.5, 0.7 + far / self.px(1500)), "far": far, "seen": v["seen"], "bubble": v["bubble"]}
         self._checked = None                      # shown at once, not at the next half second
-        ctypes.WinDLL("winmm").timeBeginPeriod(1)  # Windows' clock ticks 64 times a second: too coarse to fly by
+        fine_clock(True)
 
     def fly(self, now):
         """One moment of the flight home: (expression, where it looks, its stretch and the angle of that)."""
@@ -1068,7 +1080,7 @@ class Pet:
         p = (t - 0.6) / f["s"]
         if p >= 1:
             self.flight = None
-            ctypes.WinDLL("winmm").timeEndPeriod(1)
+            fine_clock(False)
             self.x, self.y = bx, by
             self.hop_at, self.react = now, ("happy", now + 2.2)
             if f["bubble"]:
@@ -1399,8 +1411,7 @@ class Pet:
         text = " ".join(str(text).split())
         if not text or self.hidden or self.bar_open or not self.host.CONFIG.get("pet", True):
             return                                     # the mini chat has it already
-        fg = ctypes.windll.user32.GetForegroundWindow()
-        if fg and window_text(fg) == "Buddy" and window_text(fg, True) == "Chrome_WidgetWin_1":
+        if app_in_front():
             return
         lines = self.wrap(text, self.px(250))
         more = len(lines) > 6
@@ -1756,3 +1767,9 @@ class Pet:
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == WM_HOTKEY:
                 self.invoke()
+
+
+if sys.platform == "darwin":             # the same pet in a Mac's windows
+    import pet_mac
+    from pet_mac import HOTKEY, app_in_front, app_view, cursor, fine_clock, fullscreen_app, monitor  # noqa: F811
+    Pet = pet_mac.of(Pet, Orb, Face)

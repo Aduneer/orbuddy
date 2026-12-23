@@ -11,4 +11,5 @@ tokenizers<1        # 1.0 renamed token_to_id, which faster-whisper 1.2 calls
 huggingface_hub<3
 discord.py>=2.7,<3      # Buddy on Discord (off until you switch it on); its Opus decoder reads voice messages
 PyNaCl>=1.5,<1.6     # Discord voice channels: the encryption of the connection...
+pyobjc-framework-WebKit>=11,<14; sys_platform == "darwin"   # a Mac: Buddy's own window (window.py)
 davey>=0.2,<0.3           # ...and end to end (voice_link.py speaks 0.2, not 0.1)

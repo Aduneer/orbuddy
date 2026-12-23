@@ -2,6 +2,8 @@
 import ctypes
 from ctypes import wintypes
 
+import mac
+
 _JOBS = []      # the handles live as long as we do
 
 
@@ -9,6 +11,8 @@ def tie_to_us(proc):
     """Windows ends `proc` when this process ends, however it ends: a job object that
     kills its processes when its last handle closes. A live talk killed from outside
     once left its llama-server holding 3.5 GB of the card. False if it couldn't."""
+    if mac.MAC:
+        return mac.tie_to_us(proc)
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
     class Limits(ctypes.Structure):

@@ -13,6 +13,7 @@ import re
 import shutil
 import ssl
 import subprocess
+import tarfile
 import threading
 import time
 import urllib.error
@@ -23,10 +24,11 @@ from pathlib import Path
 
 import draw
 import engine
+import mac
 
 log = logging.getLogger("brain")
 HOME = engine.BUDDY
-NO_WINDOW = 0x08000000
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 LLAMA = "https://github.com/ggml-org/llama.cpp/releases/download/b13605/"
 GEMMA = "https://huggingface.co/lmstudio-community/gemma-4-E2B-it-GGUF/resolve/eed445ccfb8aef2e279df1a97e133baf06e443b4/"
 KOKORO = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
@@ -35,6 +37,7 @@ KOKORO = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-fi
 CUDA = [(LLAMA + "llama-b13605-bin-win-cuda-12.4-x64.zip", "llama.zip", 407497747, "33a4e858402a7d79c99173c939a2081b569219c50b2ea4326e110fb3cba73bbb"),
         (LLAMA + "cudart-llama-bin-win-cuda-12.4-x64.zip", "cudart.zip", 391443627, "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6")]
 VULKAN = [(LLAMA + "llama-b13605-bin-win-vulkan-x64.zip", "llama.zip", 31132342, "bd759724743a8cdcada1f6ba3fc907b1930265446ed9bf53bba328decd2670d4")]
+METAL = [(LLAMA + "llama-b13605-bin-macos-arm64.tar.gz", "llama.tar.gz", 17895365, "30a66e73db2bfbfb44ffc71c63fe50e77c348ffb6105fd503ac898a34a06e294")]
 GEMMA4 = "https://huggingface.co/lmstudio-community/gemma-4-E4B-it-GGUF/resolve/99210a71094c6aa8559f764e0cadedd7d89de94d/"
 E2B = [(GEMMA + "gemma-4-E2B-it-Q4_K_M.gguf", "gemma-4-E2B-it-Q4_K_M.gguf", 3427880384, "71e6e8cb64a76da1a734fb8f6ba389d2784950d9902f5e87244fca0a15190c94"),
          (GEMMA + "mmproj-gemma-4-E2B-it-BF16.gguf", "mmproj-gemma-4-E2B-it-BF16.gguf", 986833248, "04125f8e2a1135824e48064c32157356704e6681a9f3af669af321a3c70c39d7")]
@@ -43,6 +46,8 @@ E4B = [(GEMMA4 + "gemma-4-E4B-it-Q4_K_M.gguf", "gemma-4-E4B-it-Q4_K_M.gguf", 533
 MODELS = {"e2b": E2B, "e4b": E4B}
 KEYS = {"e2b": "google/gemma-4-e2b", "e4b": "google/gemma-4-e4b"}
 UV = ("https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip", "uv.zip", 15809813, "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f")
+if mac.MAC:
+    UV = ("https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz", "uv.tar.gz", 14761448, "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1")
 VOICE = [(KOKORO + "kokoro-v1.0.int8.onnx", "kokoro-v1.0.int8.onnx", 92361271, "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb"),
          (KOKORO + "voices-v1.0.bin", "voices-v1.0.bin", 28214398, "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d")]
 VOICE_PACKAGES = ["kokoro-onnx==0.6.1", "onnxruntime==1.32.0"]
@@ -67,9 +72,18 @@ TORCH_ROOM = 4300 << 20                 # unpacked, beside its zip
 TORCH_SKIP = re.compile(r"torch/(?:include|test|share)/|.*\.lib$")      # for building with it, not for running it
 CARAMEL_PACKAGES = ["safetensors==0.6.2", "tokenizers==0.22.2", "numpy==2.2.6", "scipy==1.15.3", "typing-extensions==4.16.0",
                     "sympy==1.14.0", "networkx==3.7", "jinja2==3.1.6", "fsspec==2026.9.0", "filelock==4.7.0", "setuptools==84.2.1"]
+# On a Mac Caramel runs on what it was made for, Apple's MLX: Cloudy's own caramel.py, unchanged.
+CARAMEL_MLX = ("https://raw.githubusercontent.com/naklecha/caramel-2/f44268ee688ffb1d857c65905e0e35a5e5dd30f8/caramel.py", "caramel.py", 41900,
+               "d9950fcaf615df64dcf381fb87fc3a3ec9d662c6e0141121a87ee43009bae47b")
+MLX_PACKAGES = ["mlx==0.32.5", "tokenizers==0.22.2", "numpy==2.2.6", "scipy==1.15.3", "soundfile==0.13.1", "pyloudnorm==0.2.0"]
+MLX_MB = 160
+CARAMEL_RAM = 15                        # GB, shared with the model on a Mac: 8 is too tight for both
 HF = "https://huggingface.co/"
 SD_ZIP = ("https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1277-43b13fd/sd-master-43b13fd-bin-win-cuda12-x64.zip", "sd.zip", 445938666,
           "8ea9b498a1b6817f079a72bcfa822f78b02f0235c9b9d9896f7cf6384cbd87e5")
+if mac.MAC:             # says macOS 26, and runs on 15 as well
+    SD_ZIP = ("https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1277-43b13fd/sd-master-43b13fd-bin-Darwin-macOS-26.7.3-arm64.zip", "sd.zip", 48777231,
+              "6cd3befbbb5813612139b8606fddfe08c2c41b48513490f1f877c04be09e96eb")
 # Named as draw.py looks for them. The VAE is FLUX.1-schnell's own file; its page wants an account.
 PICTURES = [(HF + "leejet/Z-Image-Turbo-GGUF/resolve/c61c0e422dc8b541b7548cf33a4ef8302b0f8085/z_image_turbo-Q4_K.gguf",
              "z_image_turbo-Q4_K.gguf", 3864250304, "14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd"),
@@ -110,6 +124,8 @@ def generation():
 
 def hardware():
     """The graphics card with the most memory of its own (as Windows' driver entries say), and the RAM, in GB."""
+    if mac.MAC:
+        return {"card": mac.chip(), "vram": 0, "ram": mac.ram_gb()}
     import ctypes
     import winreg
     card, vram = "", 0
@@ -137,6 +153,10 @@ def hardware():
 
 def advice(hw):
     """(the model for that PC, why). Measured only on 6 GB and 16 GB of RAM; the rest follows from the files' sizes."""
+    if mac.MAC:
+        if hw["ram"] >= 23:
+            return "e4b", "your Mac has the memory for the smarter one"
+        return "e2b", ("it fits your Mac's memory well, so it's quick" if hw["ram"] >= 15 else "it's the small one" + ("; with 8 GB, close what you don't need meanwhile" if hw["ram"] < 12 else ""))
     if hw["vram"] >= 7.5:
         return "e4b", "your graphics card has room for the smarter one"
     if hw["vram"] >= 4.5:
@@ -256,6 +276,15 @@ def unpack(zips, to, check=lambda folder: None):
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir(parents=True)
     for z in zips:
+        if z.name.endswith(".tar.gz"):
+            with tarfile.open(z) as f:
+                f.extractall(new, filter="data")
+            inside = list(new.iterdir())
+            if len(inside) == 1 and inside[0].is_dir():      # everything in one folder: that one is meant
+                for i in inside[0].iterdir():
+                    os.replace(i, new / i.name)
+                inside[0].rmdir()
+            continue
         with zipfile.ZipFile(z) as f:
             f.extractall(new)            # it drops ".." and drive letters itself
     check(new)
@@ -303,7 +332,7 @@ class Installer:
         self.lock = threading.Lock()
 
     def llama(self):
-        return CUDA if nvidia() else VULKAN
+        return METAL if mac.MAC else CUDA if nvidia() else VULKAN
 
     def torch(self):
         """The PyTorch for that card."""
@@ -316,9 +345,9 @@ class Installer:
         if part == "voice":
             return [] if engine.kokoro() else [i for i in (UV, *VOICE)]
         if part == "caramel":
-            return [] if engine.caramel() else [UV, *CARAMEL, self.torch()]
+            return [] if engine.caramel() else [UV, *CARAMEL, CARAMEL_MLX if mac.MAC else self.torch()]
         if part == "pictures":
-            return ([] if draw.SD.is_file() else [SD_ZIP] + ([] if engine.libs() else CUDA[1:])) + [
+            return ([] if draw.SD.is_file() else [SD_ZIP] + ([] if engine.libs() or mac.MAC else CUDA[1:])) + [
                 i for i in PICTURES if not (draw.MODELS / i[1]).is_file()]
         return ([] if engine.llama() else self.llama()) + [i for i in MODELS[model or self.model] if not engine.find(i[1])]
 
@@ -331,14 +360,14 @@ class Installer:
         need = SPARE
         for p in parts:
             items = self.need(p)
-            zips = [i for i in items if i[1].endswith(".zip")]
-            if p == "caramel" and items:
+            zips = [i for i in items if i[1].endswith((".zip", ".tar.gz"))]
+            if p == "caramel" and items and not mac.MAC:
                 need += sum(left(i, engine.OUR_CARAMEL / "weights") for i in CARAMEL) + left(self.torch(), HOME / "downloads") + TORCH_ROOM + PYTHON_ROOM
                 continue
-            rest = sum(left(i, {"voice": engine.OUR_KOKORO, "pictures": draw.MODELS}.get(p, engine.OUR_MODELS)) for i in items if i not in zips)
+            rest = sum(left(i, {"voice": engine.OUR_KOKORO, "caramel": engine.OUR_CARAMEL / "weights", "pictures": draw.MODELS}.get(p, engine.OUR_MODELS)) for i in items if i not in zips)
             # The zips are gone again before the model comes.
             need += sum(i[2] for i in zips) * UNZIPPED + max(sum(left(i, HOME / "downloads") for i in zips), rest)
-            need += PYTHON_ROOM if p == "voice" and items else 0
+            need += PYTHON_ROOM if p in ("voice", "caramel") and items else 0
         return need
 
     def busy(self):
@@ -351,11 +380,11 @@ class Installer:
             per = max(0, (self.done - self.speed[1]) / (time.monotonic() - self.speed[0]))
         return {"busy": self.busy(), "doing": self.doing, "error": self.error, "done": self.done, "total": self.total,
                 "left_s": round((self.total - self.done) / per) if per > 1e4 and self.total > self.done else None,
-                "chat": there, "voice": "ready" if engine.kokoro() or self.voice_there() else "", "nvidia": nvidia(),
+                "chat": there, "voice": "ready" if engine.kokoro() or self.voice_there() else "", "nvidia": nvidia() or mac.MAC, "mac": mac.MAC,
                 "caramel": "ready" if engine.caramel() or self.caramel_there() else "", "caramel_bytes": self.bytes("caramel"),
-                "caramel_fits": nvidia() and self.hw["vram"] >= CARAMEL_VRAM,
+                "caramel_fits": self.hw["ram"] >= CARAMEL_RAM if mac.MAC else nvidia() and self.hw["vram"] >= CARAMEL_VRAM,
                 "pictures": "ready" if draw.ready() else "", "pictures_bytes": self.bytes("pictures"),
-                "pictures_fit": nvidia() and self.hw["vram"] >= CARAMEL_VRAM and self.hw["ram"] >= PICTURES_RAM,
+                "pictures_fit": self.hw["ram"] >= PICTURES_RAM if mac.MAC else nvidia() and self.hw["vram"] >= CARAMEL_VRAM and self.hw["ram"] >= PICTURES_RAM,
                 "hw": self.hw, "advice": advice(self.hw), "model": self.model,
                 "chat_bytes": {m: self.bytes("chat", m) for m in MODELS}, "voice_bytes": self.bytes("voice")}
 
@@ -366,7 +395,7 @@ class Installer:
             if model in MODELS:
                 self.model = model
             for p in parts:
-                if p in NEEDS_NVIDIA and not nvidia():
+                if p in NEEDS_NVIDIA and not nvidia() and not mac.MAC:
                     raise ValueError(NEEDS_NVIDIA[p] + " an NVIDIA graphics card")
             parts = [p for p in ("chat", "voice", "caramel", "pictures") if p in parts and self.need(p) or p == "chat" and p in parts and not self.chat_there()]
             if not parts:
@@ -415,6 +444,11 @@ class Installer:
     def starts(self, folder):
         """Whether that llama-server runs here at all, before it counts as installed: with a DLL
         missing (Microsoft's C++ runtime) the page said it was ready, and no answer ever came."""
+        if mac.MAC:
+            try:
+                return run([str(folder / engine.EXE), "--version"], dict(os.environ), self.halt.is_set, "llama.cpp's check")
+            except (OSError, RuntimeError) as e:
+                raise RuntimeError("llama.cpp doesn't start on this Mac: it needs an Apple chip (M1 or newer) and a recent macOS") from e
         import ctypes
         k32 = ctypes.windll.kernel32
         before = k32.SetErrorMode(1)           # no window from Windows about the DLL: the page says it
@@ -444,6 +478,11 @@ class Installer:
         self.python(engine.OUR_KOKORO, VOICE_PACKAGES, "import kokoro_onnx")
 
     def caramel(self):
+        if mac.MAC:
+            for i in CARAMEL:
+                self.get(i, engine.OUR_CARAMEL / "weights", "Caramel, the voice")
+            self.get(CARAMEL_MLX, engine.OUR_CARAMEL, "Caramel, the voice")
+            return self.python(engine.OUR_CARAMEL, MLX_PACKAGES, "import tokenizers, scipy.signal, soundfile, pyloudnorm, mlx.core as mx; mx.eval(mx.zeros(9) + 1)")
         build, driver = self.torch(), generation()[1]
         if build is TORCH_NEW and 0 < driver < NEW_DRIVER:         # before 4 GB, not after
             raise RuntimeError(f"Caramel needs a newer NVIDIA driver on this graphics card ({NEW_DRIVER} or later, this is {driver}). "
@@ -475,6 +514,7 @@ class Installer:
             got = [self.get(i, zips, "stable-diffusion.cpp, which draws") for i in self.need("pictures") if i[1].endswith(".zip")]
             self.doing = "unpacking stable-diffusion.cpp"
             unpack(got, draw.SD.parent)
+            draw.SD.chmod(0o755)                       # a zip unpacked by Python forgets what's a program
             for z in got:
                 z.unlink(missing_ok=True)
         for i in PICTURES:
@@ -483,7 +523,7 @@ class Installer:
 
     def python(self, to, packages, check, more=None):
         """The voice's own Python in to/.venv, with its packages; `more` puts others beside them. Marked as ready once `check` runs."""
-        zips, uv = HOME / "downloads", HOME / "uv" / "uv.exe"
+        zips, uv = HOME / "downloads", HOME / "uv" / ("uv" if mac.MAC else "uv.exe")
         z = self.get(UV, zips, "the voice's Python")
         unpack([z], uv.parent)
         self.doing = "setting up the voice (a minute or two)"
@@ -493,11 +533,11 @@ class Installer:
         venv = to / ".venv"
         shutil.rmtree(venv, ignore_errors=True)
         run([str(uv), "venv", "-q", "--python", "3.12", "--managed-python", str(venv)], env, self.halt.is_set, "the voice's Python")
-        run([str(uv), "pip", "install", "-q", "--link-mode", "copy", "--python", str(venv / "Scripts" / "python.exe"), *packages],
+        run([str(uv), "pip", "install", "-q", "--link-mode", "copy", "--python", str(engine.python_in(venv)), *packages],
             env, self.halt.is_set, "the voice's packages")
         if more:
             more(venv / "Lib" / "site-packages")
-        run([str(venv / "Scripts" / "python.exe"), "-I", "-c", check], env, self.halt.is_set, "the voice's check")
+        run([str(engine.python_in(venv)), "-I", "-c", check], env, self.halt.is_set, "the voice's check")
         (to / engine.KOKORO_OK).write_text("\n".join(packages), encoding="utf-8")
         self.tell(PYTHON_MB << 20)
         z.unlink(missing_ok=True)                    # not the whole folder: half a llama.cpp may be waiting in it

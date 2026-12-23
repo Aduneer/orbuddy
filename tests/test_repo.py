@@ -46,7 +46,7 @@ class Docs(unittest.TestCase):
                 if re.match(r"[a-z]+:|\.\./\.\./releases/", link):      # GitHub's own pages
                     continue
                 path, _, at = link.partition("#")
-                to = (f.parent / path).resolve() if path else f
+                to = (f.parent / path.replace("%20", " ")).resolve() if path else f
                 if not to.exists() or at and to.suffix == ".md" and at not in self.anchors(to):
                     bad.append(f"{f.relative_to(REPO)}: {link}")
         self.assertEqual(bad, [])
@@ -106,6 +106,7 @@ class Files(unittest.TestCase):
         self.assertEqual(sorted(set(yours) - set(r.stdout.splitlines())), [])
 
 
+@unittest.skipUnless(os.name == "nt", "start.cmd is for Windows")
 class Start(unittest.TestCase):
     """start.cmd up to where it would download something, with a Windows folder of our own:
     its curl isn't there, so nothing can be."""
@@ -155,6 +156,17 @@ class Start(unittest.TestCase):
         import installer
         self.assertIn(installer.UV[0].encode(), self.cmd)
         self.assertIn(installer.UV[3].encode(), self.cmd)
+
+
+class StartOnAMac(unittest.TestCase):
+    def test_the_same_uv(self):
+        """Start Buddy.command and Set up fetch the same file, and it has a Mac's line ends."""
+        text = (REPO / "Start Buddy.command").read_bytes()
+        code = (REPO / "brain" / "installer.py").read_text(encoding="utf-8")
+        for part in (re.search(rb"https://github.com/astral-sh/uv\S+", text)[0], re.search(rb"[0-9a-f]{64}", text)[0]):
+            self.assertIn(part.decode(), code)
+        for f in ("Start Buddy.command", "Uninstall Buddy.command", "mac/build.sh"):
+            self.assertNotIn(b"\r", (REPO / f).read_bytes(), f)
 
 
 class OtherFiles(unittest.TestCase):
