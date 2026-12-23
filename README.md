@@ -2,6 +2,10 @@
 
 ![Buddy's personalities: nine glass orbs with eyes, each its own colour](docs/img/orbs.jpg)
 
+
+https://github.com/user-attachments/assets/7e42e45d-aa43-4d70-9a89-72eba333ee18
+
+
 A local AI companion for your Windows PC or Mac: it chats, talks, draws, remembers, uses your apps
 when you ask, and lives on your screen as a small glass orb. If you like soldering, it also
 gets a body: a pair of eyes on your desk, built around an ESP32.
