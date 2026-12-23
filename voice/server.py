@@ -196,9 +196,10 @@ def stream(job):
         y, zi = signal.sosfilt(sos, np.asarray(chunk, np.float64), zi=zi)
         n = len(y) // 960                       # 20 ms: only those with speech in them count
         frames.extend(np.mean(y[:n * 960].reshape(n, 960) ** 2, axis=1))
-        loud = [f for f in frames if f > max(frames) * 0.03]
+        peak = max(frames, default=0)
+        loud = [f for f in frames if f > peak * 0.03]
         heard = len(loud) * 0.02
-        own = min(6.0, max(0.7, 0.14 / (np.sqrt(np.mean(loud)) or 1e-9))) if max(frames, default=0) > 1e-6 else usual
+        own = min(6.0, max(0.7, 0.14 / (np.sqrt(np.mean(loud)) or 1e-9))) if peak > 1e-6 else usual
         to = float(np.exp((np.log(usual) * 0.4 + np.log(own) * heard) / (0.4 + heard)))
         ramp = np.linspace(gain or to, to, len(y))
         gain = to
@@ -229,7 +230,7 @@ def stream(job):
 def idle_exit():
     while True:
         time.sleep(15)
-        if time.monotonic() - last_used > args.ttl:
+        if not jobs.unfinished_tasks and time.monotonic() - last_used > args.ttl:
             print("[voice] idle, exiting to free the GPU", flush=True)
             os._exit(0)
 
@@ -250,3 +251,4 @@ while True:
         if job.kind == "stream":
             job.out.put(None)
         last_used = time.monotonic()
+        jobs.task_done()

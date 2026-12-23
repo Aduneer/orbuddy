@@ -4,7 +4,7 @@ This is a port of Caramel-2's own code (caramel.py, for Apple's MLX) by Cloudy, 
 https://github.com/naklecha/caramel-2: Copyright 2026 Cloudy Softwares Inc., Apache License 2.0; its LICENSE and
 NOTICE are in caramel/ next to this file. Changed: rewritten for PyTorch, only what server.py needs (one take,
 streamed), the memory of what was said (the KV cache) is written in place, and lengths are never padded.
-Same weights, same numbers: with the same noise it says the same thing.
+It uses the original weights.
 """
 
 import json
