@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-KEEP = ("Start Buddy.cmd", "README.md", "LICENSE", "docs/HELP.md", "docs/img/", "brain/", "voice/")
+KEEP = ("Start Buddy.cmd", "Uninstall Buddy.cmd", "README.md", "LICENSE", "docs/HELP.md", "docs/img/", "brain/", "voice/")
 
 
 def git(*a):

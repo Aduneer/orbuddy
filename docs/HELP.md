@@ -92,7 +92,10 @@ To be safe, copy `brain\config.json`, `brain\personalities.json`, `brain\chats` 
 
 ## Removing Buddy
 
-There's no uninstaller, because nothing went into Windows itself.
+Double-click `Uninstall Buddy.cmd` in the `Buddy` folder. It lists what goes and asks first, and keeps your notes in
+`Documents\Buddy`. Then delete the folder. Want to keep your chats? Copy `brain\chats` somewhere first.
+
+Or by hand (nothing went into Windows itself):
 
 1. Quit it next to the clock.
 2. Delete the `Buddy` folder. Your chats and settings are in there: keep `brain\chats` if you want them.
