@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for telling me. `docs/HELP.md` has the likeliest problems, in case yours is one of them.
 
-        **This page is public.** Buddy's logs have parts of your chats, your Windows user name and names of your files in them. Please read what you paste, and take out anything personal. Never post `discord_token.txt`, `secrets.h` or `config.json`.
+        **This page is public.** Buddy's logs have parts of your chats, your user name and names of your files in them. Please read what you paste, and take out anything personal. Never post `discord_token.txt`, `secrets.h` or `config.json`.
   - type: textarea
     id: what
     attributes:
@@ -34,15 +34,27 @@ body:
         - Something else
     validations:
       required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Windows or Mac?
+      description: On a Mac, the Apple menu, About This Mac says which chip it has. Buddy doesn't run on Intel Macs.
+      options:
+        - Windows
+        - Mac with an Apple chip (M1 or newer)
+        - Mac with an Intel chip (not supported)
+    validations:
+      required: true
   - type: textarea
     id: pc
     attributes:
-      label: Your PC
-      description: Set up in Buddy's window shows the card and the RAM.
+      label: Your computer
+      description: |
+        Windows: its version, the graphics card and the RAM. Set up in Buddy's window shows the last two.
+        Mac: the chip, the memory and the macOS version, all in About This Mac.
       placeholder: |
-        Windows 11 24H2
-        NVIDIA RTX 3060, 6 GB
-        16 GB of RAM
+        Windows 11 24H2, NVIDIA RTX 3060 6 GB, 16 GB of RAM
+        or: MacBook Air M2, 8 GB, macOS 15
     validations:
       required: true
   - type: input
@@ -55,7 +67,9 @@ body:
     attributes:
       label: The log around that time
       description: |
-        A few lines are enough. `brain\brain.log`; for live talk `live_talk.log`, for the model `engine.log`, for the voice `kokoro.log`. Read them first and take out what's personal.
+        A few lines are enough. The logs are in the `brain` folder, inside Buddy's own folder (on a Mac that's `orbuddy` in your home folder).
+        `brain.log` first; for live talk `live_talk.log`, for the model `engine.log`, for the voice `kokoro.log` (Caramel: `voice.log`). On a Mac, `start.log` if it didn't open at all.
+        Read them first and take out what's personal.
       render: text
   - type: checkboxes
     id: read

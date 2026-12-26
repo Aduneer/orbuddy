@@ -110,7 +110,7 @@ LM Studio and its models are left as they were. If you only want the space back,
 
 - Windows 11 and Macs with an Apple chip only, and English only.
 - It has run on one laptop so far (RTX 3060 with 6 GB, 16 GB of RAM). AMD and Intel graphics, PCs without a graphics card, and other NVIDIA cards are
-  untested. Live talk, pictures and Caramel need an NVIDIA card.
+  untested. On Windows, live talk, pictures and Caramel need an NVIDIA card ([on a Mac](../MAC.md#good-to-know) they don't).
 - The models are small. They make things up, miscount and misunderstand: don't rely on them for anything that matters.
 - Live talk takes nearly the whole graphics card while it runs. How fast it answers depends on yours
   ([what was measured, and how](../brain/README.md#live-talk)).
