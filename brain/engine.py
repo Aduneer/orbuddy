@@ -14,7 +14,8 @@ BACKENDS = Path.home() / ".lmstudio" / "extensions" / "backends"
 LM_MODELS = Path.home() / ".lmstudio" / "models"
 BUDDY = Path.home() / ".buddy"
 OUR_LLAMA, OUR_MODELS, OUR_KOKORO, OUR_CARAMEL = BUDDY / "llama", BUDDY / "models", BUDDY / "kokoro", BUDDY / "caramel"
-KOKORO_OK = "ready.txt"       # written once the voice is all in
+OUR_PARAKEET = BUDDY / "parakeet"
+KOKORO_OK = "ready.txt"       # written once the voice (or the ears) is all in
 EXE = "llama-server" if mac.MAC else "llama-server.exe"
 CUDA = "cublas64_12.dll"      # Whisper on the card needs CUDA 12's, whatever llama.cpp was built with
 
@@ -78,6 +79,11 @@ def kokoro():
 def caramel():
     """The same for Caramel."""
     return voice_python(OUR_CARAMEL)
+
+
+def parakeet():
+    """The same for Parakeet, its ears."""
+    return voice_python(OUR_PARAKEET)
 
 
 def python_in(venv):

@@ -410,7 +410,9 @@ def start_llama(name):
     # ~0.7 s behind an answer, and so did the end of your turn; with three, a plan
     # waited 0.8 s for a slot.
     p = subprocess.Popen([str(llama / engine.EXE), "-m", str(model), "--port", str(PORT),
-                          "-ngl", "99", "-c", "24576", "-np", "4", "-t", "2", "--reasoning-budget", "0", *extra],
+                          "-ngl", "99", "-c", "24576", "-np", "4", "-t", "2", "--reasoning-budget", "0",
+                          # its memory of the talk in 8 bits: 165 MB less of the card, as fast
+                          *([] if bb.mac.MAC else ["-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"]), *extra],
                          env=dict(os.environ, PATH=engine.path(server=True)), stdout=log, stderr=subprocess.STDOUT, creationflags=bb.NO_WINDOW)
     if not tie_to_us(p):
         say("couldn't tie llama-server to us: it may outlive a crash")
@@ -1286,7 +1288,19 @@ class Render:
         req = urllib.request.Request(ENGINES[self.engine][0].base + "/stream",
                                      json.dumps(body).encode(), {"Content-Type": "application/json"})
         t = now()
-        with urllib.request.urlopen(req, timeout=60) as r:
+        engine = ENGINES[self.engine][0]
+        try:
+            self.stream(req, stale, t, STUCK if self.engine == "lewis" and FAST[0] else 60)
+        except (TimeoutError, OSError):
+            # On the card a sentence takes 0.2-1 s. Longer: the card is over-full, and neither
+            # this nor Gemma moves again until something lets go of it (23 s, till you quit).
+            if self.engine != "lewis" or stale() or not rescue(engine):
+                raise
+            if self.first_at is None:              # half said, it isn't said again
+                self.stream(req, stale, now(), 60)
+
+    def stream(self, req, stale, t, patience):
+        with urllib.request.urlopen(req, timeout=patience) as r:
             self.rate = int(r.headers.get("X-Rate", self.rate))
             while not stale():
                 b = r.read1(9600)
@@ -1299,6 +1313,43 @@ class Render:
 
     def seconds(self):
         return sum(len(c) for c in self.chunks) / self.rate
+
+
+STUCK = 5.0             # Lewis on the card, silent for this long: stuck
+RESCUE = threading.Lock()
+
+
+def rescue(stuck):
+    """Lewis off the graphics card and onto the processor, for the rest of this talk. True
+    when he's there. Several lines can find him stuck at once: the first moves him."""
+    with RESCUE:
+        if ENGINES["lewis"][0] is not stuck:
+            return True
+        say("Lewis is stuck: the graphics card is full. Moving him to the processor")
+        port = bb.CONFIG["kokoro_port"]
+        if stuck.native:
+            stuck.proc.kill()
+        else:                                      # stuck, he doesn't hear /quit
+            subprocess.run(bb.wsl_bash(f"pkill -9 -f '[k]okoro_server.py.*--port {port}'"), timeout=20,
+                           stdin=subprocess.DEVNULL, capture_output=True, creationflags=bb.NO_WINDOW)
+        for _ in range(40):
+            if not stuck.alive():
+                break
+            time.sleep(0.1)
+        bb.CONFIG.update(kokoro_device="cpu", kokoro_in_wsl=not engine.kokoro())      # only in here
+        v = bb.KokoroVoice()
+        v.start()
+        for _ in range(200):                       # wait_ready looks once a second
+            if v.alive():
+                break
+            time.sleep(0.1)
+        else:
+            say("Lewis didn't come back")
+            return False
+        FAST[0] = False
+        ENGINES["lewis"] = (v, True)
+        say("Lewis is back, on the processor")
+        return True
 
 
 PRE = {}      # text: Render, made ahead of time (Lewis only)
@@ -1649,6 +1700,9 @@ class Speaker:
 
         dev = bb.output_device(bb.CONFIG["speaker"])
         while not render.chunks and not render.done.is_set():
+            if stop is not None and stop.is_set():
+                self.played_n = 0
+                return False                  # you spoke before it had a sound: it isn't waited for
             time.sleep(0.005)                 # the rate comes with the first bytes
         with sd.OutputStream(samplerate=render.rate, channels=1, dtype="float32", device=dev,
                              callback=cb, blocksize=1024, finished_callback=end.set):
@@ -1760,13 +1814,13 @@ class Phone(Speaker):
 # ------------------------------------------------------------------ the ears
 
 WHISPER = []
-STT = ["base.en"]      # --stt
+STT = ["base.en"]      # --stt; "parakeet" where Set up has brought it (main)
 PAUSE = 0.35          # silence before it finishes your sentence for you
 
 
 class Ears:
     """Collects the audio, finds where speech starts and stops, and keeps a live
-    transcript going (Whisper over everything said so far, over and over)."""
+    transcript going (Parakeet or Whisper over everything said so far, over and over)."""
 
     def __init__(self, hang, hang_done=0.3):
         sys.modules.setdefault("av", types.ModuleType("av"))
@@ -1780,12 +1834,28 @@ class Ears:
         # at once then stalled for 30 s to forever. Without Caramel both ran in ~0.1 s.
         # Retested with Whisper int8 and a 2048 context: no stall with any model (Whisper
         # 0.11-0.17 s a pass beside Caramel). --stt-cpu for tiny.en on the CPU if it stalls.
-        gpu = "--stt-cpu" not in sys.argv and not bb.mac.MAC
-        self.whisper = bb.whisper(STT[0] if gpu else "tiny.en", device="cuda" if gpu else "cpu",
-                                  compute_type="int8_float16" if gpu else "int8", cpu_threads=bb.mac.cores() if bb.mac.MAC else 8)
+        # Parakeet needs none of the card and hears better: on 12 lines in one voice, 4 of 147
+        # words wrong against base.en's 12.
+        self.whisper = None
+        if STT[0] == "parakeet":
+            try:
+                bb.hearing.PARAKEET.start()
+                self.whisper = bb.hearing.PARAKEET
+            except OSError:
+                pass
+        if self.whisper is None:
+            self.whisper = self.load_whisper()
         WHISPER.append(self.whisper)
         self.hang, self.hang_done = hang, hang_done
         self.reset()
+
+    def load_whisper(self):
+        if STT[0] == "parakeet":
+            say("Parakeet isn't working (brain/ears.log): Whisper hears")
+            STT[0] = "base.en"
+        gpu = "--stt-cpu" not in sys.argv and not bb.mac.MAC
+        return bb.whisper(STT[0] if gpu else "tiny.en", device="cuda" if gpu else "cpu",
+                          compute_type="int8_float16" if gpu else "int8", cpu_threads=bb.mac.cores() if bb.mac.MAC else 8)
 
     def reset(self):
         self.audio = np.zeros(0, np.float32)
@@ -1860,13 +1930,20 @@ class Ears:
         top = float(np.percentile(np.abs(a), 99.9))
         if top > 1e-4:
             a = np.clip(a * min(0.5 / top, 40.0), -1, 1)
+        if self.whisper is bb.hearing.PARAKEET:
+            try:
+                return bb.hearing.right(self.whisper.hear(a))
+            except OSError:                       # it broke in the middle of a talk
+                if WHISPER[0] is self.whisper:
+                    WHISPER[0] = self.load_whisper()
+                self.whisper = WHISPER[0]
         # One decode, of at most ~8 tokens a second of audio. A half-said count ("Can you
         # write five, six...") made Whisper loop; its default then decodes again at five
         # higher temperatures: one pass took 2.3 s and the final one 1.9 s.
         segs, _ = self.whisper.transcribe(a, language="en", beam_size=1, vad_filter=False,
                                           condition_on_previous_text=False, without_timestamps=True,
                                           temperature=0.0, max_new_tokens=min(400, int(len(a) / RATE * 8) + 12))
-        return " ".join(s.text.strip() for s in segs if s.no_speech_prob < 0.6).strip()
+        return bb.hearing.right(" ".join(s.text.strip() for s in segs if s.no_speech_prob < 0.6).strip())
 
     def follow(self):
         """The live transcript: a new pass as soon as the last one is done."""
@@ -1884,6 +1961,8 @@ class Ears:
             t = time.monotonic()
             text = self.transcribe(upto)
             took = time.monotonic() - t
+            if os.environ.get("EARS_LOG"):
+                say(f"    pass {took:.2f} s, {(upto - self.start) / RATE:.1f} s of sound: {text}")
             if self.ended.is_set():
                 break
             if text and text != self.heard:
@@ -2010,9 +2089,13 @@ class Guesser:
                 if items and self.ears.heard == h:
                     emit(type="futures", heard=h, items=items)
                 continue
-            if heard == seen or len(heard.split()) < 2 or self.ears.ended.is_set():
+            if heard == seen or self.ears.ended.is_set():
                 continue
             seen = heard
+            # One word isn't guessed on, but it has been seen: without that, this went round
+            # without a pause until the second one, and slowed the pass that hears it to 0.5-1 s.
+            if len(heard.split()) < 2:
+                continue
             self.gen += 1
             # One at a time, in this thread: overlapping guesses, and rendering each one's
             # audio, had Whisper, Gemma and Caramel fighting over the 6 GB card (5.9 GB
@@ -2366,7 +2449,7 @@ def turn(ears, speaker, guessing, finishing=True):
     if accepted:
         filler[0].join()                      # its finish first, then the answer
     decided = now()
-    while not render.chunks and not render.done.is_set():
+    while not render.chunks and not render.done.is_set() and not halt.is_set():
         time.sleep(0.005)
     lag = now() - stopped_at
     # where the wait went, for the page: noticing you'd stopped, the words, the voice
@@ -2432,7 +2515,7 @@ def main():
     ap.add_argument("--no-finish", action="store_true", help="don't finish your sentences out loud")
     ap.add_argument("--wait", type=float, default=0, help="offline: seconds before the WAV starts")
     ap.add_argument("--stt-cpu", action="store_true", help="Whisper tiny.en on the CPU, if the card stalls")
-    ap.add_argument("--stt", default="base.en", help="the Whisper model on the card")
+    ap.add_argument("--stt", default="", help="parakeet (on the processor; the default where Set up has brought it), or the Whisper model on the card")
     ap.add_argument("--hang", type=float, default=0.7, help="silence that ends your turn, s")
     ap.add_argument("--hang-done", type=float, default=0.3, help="the same once it sounds finished")
     # Lewis: Kokoro on the CPU. Caramel starts ~0.5 s sooner but holds 3.9 GB of the card,
@@ -2466,7 +2549,8 @@ def main():
         load_memory()                       # offline tests start with a clean slate
         if HISTORY:
             say(f"remembering {len(HISTORY)} turns from last time ({MEMORY_FILE.name})")
-    say(f"starting the model, the voice ({args.voice}) and Whisper")
+    args.stt = args.stt or ("parakeet" if bb.hearing.PARAKEET.there() and not args.stt_cpu else "base.en")
+    say(f"starting the model, the voice ({args.voice}) and the ears ({args.stt})")
     SPEAKER_IS[0] = args.speaker
     CTRL["kokoro_name"] = kokoro_name(args.who)
     if args.who != "winston":

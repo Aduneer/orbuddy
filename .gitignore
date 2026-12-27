@@ -27,6 +27,7 @@ brain/brain.log*
 brain/voice.log
 brain/setup.log
 brain/kokoro.log
+brain/ears.log
 brain/xtts.log
 brain/config.json
 brain/dream.json

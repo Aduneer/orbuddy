@@ -51,6 +51,14 @@ if mac.MAC:
 VOICE = [(KOKORO + "kokoro-v1.0.int8.onnx", "kokoro-v1.0.int8.onnx", 92361271, "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb"),
          (KOKORO + "voices-v1.0.bin", "voices-v1.0.bin", 28214398, "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d")]
 VOICE_PACKAGES = ["kokoro-onnx==0.6.1", "onnxruntime==1.32.0"]
+PARAKEET = "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/13288b36e8b7a7e90d46f10cae60d9c5ec7b1d45/"
+HEARING = [(PARAKEET + n, n, size, sha) for n, size, sha in (
+    ("config.json", 221, "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c"),
+    ("vocab.txt", 9384, "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
+    ("decoder_joint-model.int8.onnx", 9716793, "097d6c656ab40d266b8030c369a4d836934cb7f3aaea7b8827a37784a1b6ee19"),
+    ("encoder-model.int8.onnx", 636386400, "4aa078000b297e76b2620d1d07becfb1fd612971845fd3e27fcca35e9114d89d"))]
+HEARING_PACKAGES = ["onnx-asr==0.13.0", "onnxruntime==1.32.0", "numpy==2.5.5"]
+OWN_PYTHON = ("voice", "hearing", "caramel")        # the parts that bring one
 PYTHON_MB = 90          # the voice's own Python and packages, which uv downloads itself
 CARAMEL2 = "https://huggingface.co/naklecha/caramel-2/resolve/c9d3330b16626cbbf49339387c67386326aed792/"
 CARAMEL = [(CARAMEL2 + n, n, size, sha) for n, size, sha in (
@@ -315,7 +323,7 @@ def run(cmd, env, stop, what):
 
 
 class Installer:
-    """The page's parts: `chat` (llama.cpp and Gemma, together Buddy's own engine), `voice` (Kokoro), `caramel` and `pictures`."""
+    """The page's parts: `chat` (llama.cpp and Gemma, together Buddy's own engine), `voice` (Kokoro), `hearing` (Parakeet), `caramel` and `pictures`."""
 
     def __init__(self, chat_there, ready, voice_there=lambda: False, caramel_there=lambda: False):
         self.chat_there = chat_there       # () -> what answers already ("LM Studio"), else ""
@@ -344,6 +352,8 @@ class Installer:
         """What that part still has to download, as fetch() items."""
         if part == "voice":
             return [] if engine.kokoro() else [i for i in (UV, *VOICE)]
+        if part == "hearing":
+            return [] if engine.parakeet() else [UV, *HEARING]
         if part == "caramel":
             return [] if engine.caramel() else [UV, *CARAMEL, CARAMEL_MLX if mac.MAC else self.torch()]
         if part == "pictures":
@@ -353,7 +363,7 @@ class Installer:
 
     def bytes(self, part, model=None):
         need = self.need(part, model)
-        return sum(i[2] for i in need) + (PYTHON_MB << 20 if part in ("voice", "caramel") and need else 0)
+        return sum(i[2] for i in need) + (PYTHON_MB << 20 if part in OWN_PYTHON and need else 0)
 
     def room(self, parts):
         """What has to be free on the disk: the rest of the downloads, and what's unpacked from them."""
@@ -364,10 +374,10 @@ class Installer:
             if p == "caramel" and items and not mac.MAC:
                 need += sum(left(i, engine.OUR_CARAMEL / "weights") for i in CARAMEL) + left(self.torch(), HOME / "downloads") + TORCH_ROOM + PYTHON_ROOM
                 continue
-            rest = sum(left(i, {"voice": engine.OUR_KOKORO, "caramel": engine.OUR_CARAMEL / "weights", "pictures": draw.MODELS}.get(p, engine.OUR_MODELS)) for i in items if i not in zips)
+            rest = sum(left(i, {"voice": engine.OUR_KOKORO, "hearing": engine.OUR_PARAKEET, "caramel": engine.OUR_CARAMEL / "weights", "pictures": draw.MODELS}.get(p, engine.OUR_MODELS)) for i in items if i not in zips)
             # The zips are gone again before the model comes.
             need += sum(i[2] for i in zips) * UNZIPPED + max(sum(left(i, HOME / "downloads") for i in zips), rest)
-            need += PYTHON_ROOM if p in ("voice", "caramel") and items else 0
+            need += PYTHON_ROOM if p in OWN_PYTHON and items else 0
         return need
 
     def busy(self):
@@ -386,7 +396,9 @@ class Installer:
                 "pictures": "ready" if draw.ready() else "", "pictures_bytes": self.bytes("pictures"),
                 "pictures_fit": self.hw["ram"] >= PICTURES_RAM if mac.MAC else nvidia() and self.hw["vram"] >= CARAMEL_VRAM and self.hw["ram"] >= PICTURES_RAM,
                 "hw": self.hw, "advice": advice(self.hw), "model": self.model,
-                "chat_bytes": {m: self.bytes("chat", m) for m in MODELS}, "voice_bytes": self.bytes("voice")}
+                "chat_bytes": {m: self.bytes("chat", m) for m in MODELS}, "voice_bytes": self.bytes("voice"),
+                "hearing": "ready" if engine.parakeet() else "", "hearing_bytes": self.bytes("hearing"),
+                "english": engine.CONFIG.get("stt_language", "en") == "en"}
 
     def start(self, parts, model=None):
         with self.lock:
@@ -397,7 +409,7 @@ class Installer:
             for p in parts:
                 if p in NEEDS_NVIDIA and not nvidia() and not mac.MAC:
                     raise ValueError(NEEDS_NVIDIA[p] + " an NVIDIA graphics card")
-            parts = [p for p in ("chat", "voice", "caramel", "pictures") if p in parts and self.need(p) or p == "chat" and p in parts and not self.chat_there()]
+            parts = [p for p in ("chat", "voice", "hearing", "caramel", "pictures") if p in parts and self.need(p) or p == "chat" and p in parts and not self.chat_there()]
             if not parts:
                 raise ValueError("that's all there already")
             room = self.room(parts)
@@ -477,6 +489,11 @@ class Installer:
             self.get(i, engine.OUR_KOKORO, "Kokoro, the voice")
         self.python(engine.OUR_KOKORO, VOICE_PACKAGES, "import kokoro_onnx")
 
+    def hearing(self):
+        for i in HEARING:
+            self.get(i, engine.OUR_PARAKEET, "Parakeet, its ears")
+        self.python(engine.OUR_PARAKEET, HEARING_PACKAGES, "import onnx_asr, onnxruntime", whose="its ears'")
+
     def caramel(self):
         if mac.MAC:
             for i in CARAMEL:
@@ -521,23 +538,23 @@ class Installer:
             if not (draw.MODELS / i[1]).is_file():
                 self.get(i, draw.MODELS, "Z-Image, the model for pictures")
 
-    def python(self, to, packages, check, more=None):
-        """The voice's own Python in to/.venv, with its packages; `more` puts others beside them. Marked as ready once `check` runs."""
+    def python(self, to, packages, check, more=None, whose="the voice's"):
+        """The voice's (or the ears') own Python in to/.venv, with its packages; `more` puts others beside them. Marked as ready once `check` runs."""
         zips, uv = HOME / "downloads", HOME / "uv" / ("uv" if mac.MAC else "uv.exe")
-        z = self.get(UV, zips, "the voice's Python")
+        z = self.get(UV, zips, f"{whose} Python")
         unpack([z], uv.parent)
-        self.doing = "setting up the voice (a minute or two)"
+        self.doing = f"setting up {whose.rstrip(chr(39)).removesuffix(chr(39) + 's')} (a minute or two)"
         env = {k: v for k, v in os.environ.items() if not k.startswith(("UV_", "PYTHON", "VIRTUAL_ENV", "PIP_"))}
         env.update(UV_PYTHON_INSTALL_DIR=str(HOME / "python"), UV_CACHE_DIR=str(zips / "uv"), UV_NO_CONFIG="1",
                    UV_PYTHON_INSTALL_BIN="0", UV_PYTHON_INSTALL_REGISTRY="0")
         venv = to / ".venv"
         shutil.rmtree(venv, ignore_errors=True)
-        run([str(uv), "venv", "-q", "--python", "3.12", "--managed-python", str(venv)], env, self.halt.is_set, "the voice's Python")
+        run([str(uv), "venv", "-q", "--python", "3.12", "--managed-python", str(venv)], env, self.halt.is_set, f"{whose} Python")
         run([str(uv), "pip", "install", "-q", "--link-mode", "copy", "--python", str(engine.python_in(venv)), *packages],
-            env, self.halt.is_set, "the voice's packages")
+            env, self.halt.is_set, f"{whose} packages")
         if more:
             more(venv / "Lib" / "site-packages")
-        run([str(engine.python_in(venv)), "-I", "-c", check], env, self.halt.is_set, "the voice's check")
+        run([str(engine.python_in(venv)), "-I", "-c", check], env, self.halt.is_set, f"{whose} check")
         (to / engine.KOKORO_OK).write_text("\n".join(packages), encoding="utf-8")
         self.tell(PYTHON_MB << 20)
         z.unlink(missing_ok=True)                    # not the whole folder: half a llama.cpp may be waiting in it

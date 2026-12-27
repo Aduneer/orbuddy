@@ -40,7 +40,7 @@ On a Mac? [Buddy on a Mac](../MAC.md) has starting, updating, removing and what 
 | "brain fog…", or the model didn't start | Close what else uses the graphics card. A newer driver helps too; or **Advanced**, **Model runs on**, CPU only. `brain\engine.log` has the reason |
 | The first answer is slow | The model is loading. It stays for 10 minutes after you last talked |
 | It sounds like a robot | That's a Windows voice. **Set up** adds a natural one; if it's there and doesn't speak, see `brain\kokoro.log` |
-| It doesn't hear you | Windows **Settings**, **Privacy & security**, **Microphone**: let desktop apps use it. Then pick the mic under **Voice**, and under **Live talk** for that. The first time, speech recognition is still downloading |
+| It doesn't hear you | Windows **Settings**, **Privacy & security**, **Microphone**: let desktop apps use it. Then pick the mic under **Voice**, and under **Live talk** for that. Without Parakeet (**Set up**), speech recognition is still downloading the first time |
 | Live talk doesn't start | It needs an NVIDIA card and most of its memory: close games and other AI apps. Then `brain\live_talk.log` |
 | It interrupts itself in live talk | It hears its own voice from the speakers: use headphones, or turn it down |
 
@@ -86,8 +86,8 @@ To be safe, copy `brain\config.json`, `brain\personalities.json`, `brain\chats` 
 | Where | What |
 |---|---|
 | `brain\.venv` | Buddy's Python packages |
-| `C:\Users\you\.buddy` | what Set up downloaded: llama.cpp, models, the voices and their Python, the pictures' engine and models |
-| `C:\Users\you\.cache\huggingface\hub` | speech recognition: `models--Systran--faster-whisper-small`, `-base.en` and `-tiny.en` (`-base` or `-medium` if you picked that one). Other AI programs keep things here too, sometimes the same models |
+| `C:\Users\you\.buddy` | what Set up downloaded: llama.cpp, models, the voices, Parakeet and their Python, the pictures' engine and models |
+| `C:\Users\you\.cache\huggingface\hub` | Whisper, the speech recognition when Parakeet isn't there: `models--Systran--faster-whisper-small`, `-base.en` and `-tiny.en` (`-base` or `-medium` if you picked that one). Other AI programs keep things here too, sometimes the same models |
 | WSL: `~/kokoro`, `~/caramel-2` | the voices from `voice/`, if you installed them there |
 
 ## Removing Buddy

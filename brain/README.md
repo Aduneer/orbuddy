@@ -10,7 +10,7 @@ skills, from a local LLM in LM Studio, Bionic (its newer app) or another model s
   last 7 days, the weather and what's running, so "how did I do this week?" works.
 - **Hearing:** hold the buddy's touch pad and talk (or **Talk** on the Chat page). The
   buddy records with its own mic; the brain fetches the recording (with the same login
-  as the photo), Whisper turns it into words on the CPU, and those go to the chat and
+  as the photo), Parakeet turns it into words on the CPU (below), and those go to the chat and
   into the answer. The moment you start talking (or typing on the Chat page) it starts
   loading Gemma and the voice, so they're ready when you're done.
 - **Looking:** "what's this?" (or **Look** on the Chat page) makes the buddy say "show
@@ -75,7 +75,7 @@ answer lands in the chat it was asked in, even if you've opened another meanwhil
   Photos stay in memory and are never saved. A photo the buddy takes to answer you shows
   in the chat too, before its answer ("what I saw").
 - **Mic**: dictation. Words appear as you talk and land in the box for you to check;
-  it stops when you do. Whisper, on this laptop.
+  it stops when you do. Parakeet, on this laptop.
 - **Graphs**: "plot sine of x", "graph x^2 from -3 to 3", or `/plot`. The model writes the
   formula, the page reads and draws it; point at the curve for the values. "Make it wider"
   or "add cosine" changes the last one. Formulas in answers are typeset.
@@ -210,7 +210,7 @@ the setting and highlights it. The sections:
   they're made (below);
 - **Laptop**: what it may do and which apps it may open (below);
 - **Advanced**: what the model and Kokoro run on, how long things stay loaded, Caramel's
-  quality, Kokoro's robot finish, the Windows voice's speed, the two Whisper sizes, how
+  quality, Kokoro's robot finish, the Windows voice's speed, what hears you (Parakeet or Whisper) and the two Whisper sizes, how
   often idle lines are written and when an away story starts. One list in the brain
   (`ADVANCED`) builds this section and checks its values.
 
@@ -267,7 +267,13 @@ before it counts as installed. Kokoro on Windows runs on the
 processor: first sound after ~0.5-0.7 s, the same as in WSL. With an NVIDIA card it also offers Caramel (our PyTorch version,
 `../voice/README.md`) and the pictures' engine and models. PyTorch is downloaded and unpacked by Buddy itself, so that
 carries on after a break too; one small calculation on the card has to work before Caramel counts as installed.
-Whisper downloads its model (464 MB for "small") the first time you talk to it.
+
+**Its ears** are NVIDIA's Parakeet TDT 0.6B v2 (int8, about 650 MB), which Set up brings with a Python of its own, because
+onnxruntime has no build for Python 3.15 yet. `hearing.py` starts it (`../voice/parakeet_ears.py`) and talks to it over a
+pipe; it goes when the model goes. On 12 sentences in one voice and one mic it got 4 of 147 words wrong, as many as
+Whisper small, and took 0.21 s a sentence on the processor instead of 1.8. It only knows English. So Whisper hears you without it, with another
+`stt_language`, or for ten minutes after it broke; it downloads its model (464 MB for "small") the first time.
+Below, where it says Whisper, that was measured before Parakeet.
 
 To start it with Windows, put the Buddy shortcut in `shell:startup`.
 
@@ -315,11 +321,14 @@ them, for example `{"gpu": "off"}` to keep the model off the graphics card:
 | `style` | `careful` | `careful` (Accurate) or `quick` (Instant): how it listens (below); the Genius model ignores it |
 | `speaker` | `""` | the output it talks through, by (part of) its name as Windows shows it; `""` = the default device |
 | `voice_ttl_s` | `600` | how long the voice stays loaded after it last spoke |
+| `ears` | `parakeet` | what hears you: `parakeet` (English, once Set up has brought it; else Whisper) or `whisper` |
+| `heard_words` | hey body = hey buddy, ... | words it keeps getting wrong: `{"what it hears": "what you said"}`; yours replace the ones it comes with |
 | `stt_live_model` | `base.en` | the quick Whisper that writes along while you talk |
 | `kokoro_finish` | `0.6` | Kokoro's machine finish, 0 (clean) to 1, for a voice that isn't the mode's own (each mode has its own finish) |
 | `robot_rate` | `1` | a Windows voice's speed, -10 to 10 |
 | `kokoro`, `kokoro_port` | `~/kokoro`, `7862` | Kokoro's folder in WSL and its server's port |
 | `kokoro_device` | `cuda` | where Kokoro runs: `cuda` (after `kokoro_setup.sh --gpu`; the CPU if that isn't set up) or `cpu` |
+| `kokoro_in_wsl` | `false` | the Kokoro in WSL speaks even if Set up put one on Windows, which only runs on the processor |
 | `mic` | `""` | what hears you: `""` the buddy's mic, or a laptop input by name (settings: Microphone) |
 | `live_who` | `auto` | live talk's character: `auto` (the mode the chat is in) or any mode's name |
 | `live_model` | `e4b` | live talk's model, `e4b` or `e2b` (Unhinged always brings the uncensored E2B) |
@@ -597,7 +606,7 @@ buddy's screen still spells out what its ASCII font can't show (ä → ae, é �
 ## Live talk
 
 A real-time conversation at the laptop (`live_talk.py`, its page `live.html`): it
-writes down what you say as you say it (Whisper base.en on the card), guesses how your
+writes down what you say as you say it (Parakeet on the processor, or Whisper base.en on the card), guesses how your
 sentence ends and whether you're done (Gemma 4 E4B), writes the answer to its best
 guess and has Lewis voice the first words, all before you stop. When the guess was
 right, the answer plays about half a second after your last word (0.35-0.7 s; 0.7-0.8 s on
@@ -710,7 +719,7 @@ Three choices in the settings window, mixed as you like:
 
   | | Accurate | Instant |
   |---|---|---|
-  | what you said | Whisper small on the whole recording (~2.5 s after you stop) | the live words, already written as you talked |
+  | what you said | once more, on the whole recording (Whisper small: ~2.5 s after you stop) | the live words, already written as you talked |
   | tools | Gemma decides for every question | only when the words sound like a command (timer, focus, quiet, look...) |
   | commands | Gemma says what it did, in character | confirmed at once: "timer set: 20 minutes" |
 

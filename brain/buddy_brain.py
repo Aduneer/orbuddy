@@ -55,6 +55,7 @@ from pathlib import Path
 import appchat
 import desktop
 import hands
+import hearing
 import discord_bot
 import draw
 import engine
@@ -119,10 +120,13 @@ CONFIG = {
     "kokoro_finish": 0.6,             # Kokoro's machine finish, 0 (clean) to 1
     "robot_rate": 1,                  # a Windows voice's speed, -10..10
     "kokoro": "~/kokoro",             # Kokoro's folder in WSL (voice/kokoro_setup.sh)
+    "kokoro_in_wsl": False,           # the one in WSL even if Set up put one on Windows: only that one knows the graphics card
     "kokoro_port": 7862,
     "kokoro_device": "cpu" if mac.MAC else "cuda",          # cuda (falls back to the CPU if it isn't set up) or cpu
     "voice_port": 7861,
     "voice_ttl_s": 600,
+    "ears": "parakeet",               # what hears you: parakeet (English, once Set up has it; else Whisper), or whisper
+    "heard_words": {"hey body": "hey buddy", "desk body": "desk buddy", "cocoro": "Kokoro", "cocorro": "Kokoro"},   # what it hears: what you said
     "stt_model": "small",             # Whisper size for spoken questions: tiny, base, small, medium
     "stt_live_model": "base.en",      # the quick one that writes along while you're still talking
     "voice_steps": 10,                # Caramel's quality when streaming: 16 is /speak's, 7 its own stream's
@@ -842,8 +846,9 @@ def has_voice(kind, ask=False):
 
 
 class Ears:
-    """Whisper, for spoken questions: faster-whisper on the CPU, since the graphics
-    card is Gemma's and the voice's. Two of them: "small" (~2.2 s a pass) writes
+    """For spoken questions, on the CPU, since the graphics card is Gemma's and the voice's.
+    Parakeet when Set up has brought it (hearing.py: ~0.1-0.3 s a pass, one for both), else
+    Whisper (faster-whisper), also for other languages than English. Two of those: "small" (~2.2 s a pass) writes
     down the question for real, "base.en" (~0.8 s) writes along while you're still
     talking. Loaded when you start talking, dropped along with the model."""
 
@@ -855,12 +860,18 @@ class Ears:
         self.used = 0.0
 
     def wanted(self):
-        return CONFIG[self.key]
+        return "parakeet" if CONFIG["stt_language"] == "en" and hearing.PARAKEET.there() else CONFIG[self.key]
 
     def load(self):
         with self.lock:
             if self.model is not None and self.name != self.wanted():
                 self.model = None                 # the setting changed
+            if self.model is None and self.wanted() == "parakeet":
+                try:
+                    hearing.PARAKEET.start()
+                    self.name, self.model = "parakeet", hearing.PARAKEET
+                except OSError:
+                    pass                          # wanted() is Whisper now
             if self.model is None:
                 import types
                 # faster-whisper imports PyAV to read audio files, and PyAV has no build
@@ -877,7 +888,10 @@ class Ears:
         with self.lock:
             if self.model is not None:
                 self.model = None
-                log.info("ears unloaded (whisper %s)", CONFIG[self.key])
+                if self.name == "parakeet":
+                    hearing.PARAKEET.drop()
+                else:
+                    log.info("ears unloaded (whisper %s)", self.name)
 
     def hear(self, wav):
         import io
@@ -901,6 +915,21 @@ class Ears:
             a = np.clip(a * min(0.5 / top, 40.0), -1, 1)
         model = self.load()
         t = time.monotonic()
+        if model is hearing.PARAKEET:
+            try:
+                text = model.hear(a)
+            except OSError:                       # Whisper, from here on
+                return self.hear_audio(a, rate, quiet)
+        else:
+            text = self.whispered(model, a, rate)
+        text = hearing.right(text)
+        self.used = time.monotonic()
+        if not quiet:
+            log.info("heard %.1f s of audio (loud end %.0f dBFS) in %.1f s: %s", len(a) / rate, level,
+                     time.monotonic() - t, text)
+        return text
+
+    def whispered(self, model, a, rate):
         # One decode, capped near what the audio can hold. A half-said count ("five, six...")
         # made Whisper loop to its limit, and its default then decoded again at five higher
         # temperatures: 2.3 s for one live pass (measured in dev/talk-ahead).
@@ -909,12 +938,7 @@ class Ears:
                                    max_new_tokens=min(400, int(len(a) / rate * 8) + 12),
                                    vad_filter=False, condition_on_previous_text=False)
         # Whisper makes up "Thank you." for near-silence; it flags it as probably no speech.
-        text = " ".join(x.text.strip() for x in segs if x.no_speech_prob < 0.6).strip()
-        self.used = time.monotonic()
-        if not quiet:
-            log.info("heard %.1f s of audio (loud end %.0f dBFS) in %.1f s: %s", len(a) / rate, level,
-                     time.monotonic() - t, text)
-        return text
+        return " ".join(x.text.strip() for x in segs if x.no_speech_prob < 0.6).strip()
 
 
 class Voice:
@@ -1053,7 +1077,7 @@ class KokoroVoice(Voice):
             return
         log.info("starting Kokoro")
         server = HERE.parent / "voice" / "kokoro_server.py"
-        if engine.kokoro():
+        if engine.kokoro() and not CONFIG["kokoro_in_wsl"]:
             return self.launch(None, HERE / "kokoro.log", [
                 str(engine.kokoro()), "-I", str(server), "--dir", str(engine.OUR_KOKORO), "--port", str(CONFIG["kokoro_port"]),
                 "--ttl", str(CONFIG["voice_ttl_s"]), "--device", kokoro_device()])
@@ -3343,6 +3367,7 @@ class Brain:
         if self.ears.model is not None and time.monotonic() - self.ears.used > CONFIG["chat_ttl_s"]:
             self.ears.drop()
             self.quick_ears.drop()
+        hearing.PARAKEET.expire(CONFIG["chat_ttl_s"])
         self.lms.genius.expire(CONFIG["chat_ttl_s"])     # Bionic's copy has --ttl; ours has this
         self.lms.local.expire(CONFIG["chat_ttl_s"], self.busy)
         if BORROWED.is_set() and not self.lms.genius.loaded() and not self.busy:
@@ -5663,9 +5688,11 @@ ADVANCED = [
     {"key": "kokoro_finish", "label": "Kokoro robot finish", "help": "for Kokoro voices that aren't a mode's own: 0 clean, 1 robotic",
      "range": [0, 1, 0.1]},
     {"key": "robot_rate", "label": ("Mac" if mac.MAC else "Windows") + " voice speed", "help": "the instant robot voices", "range": [-5, 5, 1]},
-    {"key": "stt_model", "label": "Whisper for questions", "help": "writes down what you asked; bigger is more accurate and slower",
+    {"key": "ears", "label": "Hears you with", "help": "Parakeet is quicker and hears better, in English; until Set up has brought it, Whisper does it",
+     "choices": [["parakeet", "Parakeet"], ["whisper", "Whisper"]]},
+    {"key": "stt_model", "label": "Whisper for questions", "help": "when Whisper hears you: bigger is more accurate and slower",
      "choices": [["base", "Base"], ["small", "Small"], ["medium", "Medium"]]},
-    {"key": "stt_live_model", "label": "Whisper while you talk", "help": "the quick one that guesses ahead",
+    {"key": "stt_live_model", "label": "Whisper while you talk", "help": "when Whisper hears you: the quick one that guesses ahead",
      "choices": [["tiny.en", "Tiny"], ["base.en", "Base"]]},
     {"key": "lines_every_s", "label": "New idle lines", "help": "how often it writes fresh things to say unasked",
      "choices": [[1800, "30 min"], [3600, "1 hour"], [7200, "2 hours"]]},
@@ -6201,6 +6228,9 @@ class Settings:
                 b.pet.said("my brain's here! ask me something.")
         elif part == "pictures":
             save_setting("drawing", True)
+        elif part == "hearing":
+            hearing.PARAKEET.broke = -1e9
+            save_setting("ears", "parakeet")
         else:
             v = b.voice if part == "caramel" else b.kokoro
             v.down, v.lost = -1e9, ""

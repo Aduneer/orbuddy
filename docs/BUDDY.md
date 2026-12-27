@@ -60,7 +60,7 @@ its remarks and tricks, and the brain answers huffily. Pat it three times to win
 back (the first two get a "hmph."). A new day clears it. `sim sulk` starts one.
 
 **Game mode:** when a game starts on the laptop, the brain frees the graphics card
-(model, voice and Whisper unloaded) and the buddy says "gaming? i'll nap" and sleeps.
+(model, voice and ears unloaded) and the buddy says "gaming? i'll nap" and sleeps.
 Movement and the room light don't wake it while you play; a pat does, and it dozes off
 again a minute later. Questions get "gaming! ask me after". When the game closes it
 says "gg!". `game on|off` (console, or `/game` in the chat) does it by hand; it also
@@ -251,7 +251,7 @@ model server. It:
   hour", "do the teleport", "show me today", a new daily goal; and it knows your day
   and week for "how did I do this week?";
 - **listens** when you hold its touch pad and talk, or press **Talk** on the Chat page
-  (that one stops by itself after a pause): Whisper on the laptop turns it into words,
+  (that one stops by itself after a pause): Parakeet (or Whisper) on the laptop turns it into words,
   which show in the chat. As soon as you start talking (or typing on the Chat page) the
   laptop starts loading the model, so the answer doesn't wait for that too;
 - **looks** when you ask "what's this?" or press **Look** on the Chat page: it says

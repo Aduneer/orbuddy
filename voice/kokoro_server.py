@@ -50,7 +50,9 @@ def session():
                 ort.preload_dlls()                 # CUDA and cuDNN from the venv's nvidia wheels
             so.intra_op_num_threads = 2            # only small steps stay on the CPU: 2 beat 1, 4 and 8
             s = ort.InferenceSession(str(d / "kokoro-v1.0.onnx"), so, providers=[
-                ("CUDAExecutionProvider", {"cudnn_conv_algo_search": "DEFAULT", "cudnn_conv_use_max_workspace": "0"}),
+                # Its memory otherwise doubles in one go at a longer sentence (0.5 -> 1.1 GB; so ~0.8):
+                # with the card nearly full, that froze Gemma and the voice for good.
+                ("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested", "cudnn_conv_algo_search": "DEFAULT", "cudnn_conv_use_max_workspace": "0"}),
                 "CPUExecutionProvider"])
             if "CUDAExecutionProvider" in s.get_providers():
                 return s, "cuda"

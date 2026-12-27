@@ -237,3 +237,13 @@ question 1.0-1.2 s (it's the one that now does something).
 - The whiteboard sizes by its top right corner or an expand button (kept in
   localStorage). Its legend's style first applied to KaTeX's own spans too and threw an
   exponent across the board.
+
+## Round 10: Parakeet, and a full card
+- Parakeet TDT 0.6B v2 on the processor hears instead of Whisper base.en on the card. 12 lines
+  in one voice: 4 of 147 words wrong against 12; half-said sentences 5.7% against 12.2%.
+- One word heard kept the guesser going round without a pause until the second one, which
+  starved the pass that hears it: 0.5-0.9 s instead of 0.1-0.25. Now one word counts as seen.
+- A talk froze: a line of Lewis took 23 s and Gemma never answered. Most likely the card was full:
+  Kokoro's memory doubles in one go at a longer line (0.55 to 1.07 GB; now ~0.8). Gemma's memory
+  of the talk is in 8 bits (165 MB less). If Lewis is silent for 5 s on the card, he's moved to
+  the processor and says the line again; and talking over a line that hasn't started ends the wait.

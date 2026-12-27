@@ -76,7 +76,7 @@ its face talks along with the voice. It works alone too, without the laptop.
 |---|---|
 | An NVIDIA card, 6 GB or more | for live talk, pictures and the Caramel voice |
 | 16 GB of RAM | for live talk and pictures |
-| More disk space | 0.6 GB for speech recognition; if you want them, 7 GB for Caramel (11 while it sets up), 7 GB for pictures |
+| More disk space | 0.8 GB for speech recognition; if you want them, 7 GB for Caramel (11 while it sets up), 7 GB for pictures |
 
 It was built on one laptop (RTX 3060 6 GB, 16 GB of RAM) and hasn't been tried on many others
 yet: other cards, or none, should work for the chat but are untested. If something doesn't work on yours, please open an issue.
@@ -102,8 +102,8 @@ model itself, if it finds llama.cpp: LM Studio usually brings a build of it for 
 Otherwise keep LM Studio open.
 
 It can already chat. The rest is optional, and what's missing is greyed out or says what it needs.
-The first time you talk to it instead of typing, it downloads its speech recognition (up to 0.6 GB), so that
-once takes a few minutes and needs the internet.
+Set up also brings its ears, Parakeet. It only knows English: for another language, or if you skip it, Buddy hears
+with Whisper, which it downloads the first time you talk to it (up to 0.6 GB, so that once takes a few minutes).
 
 ### Windows warns about it
 
@@ -201,8 +201,9 @@ you'd have to find yourself, and stay greyed out without them.
 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | Apache 2.0, MIT |
 | [Caramel-2](https://github.com/naklecha/caramel-2) by [Cloudy](https://cloudy.so), distilled from [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) by OpenBMB | Apache 2.0 |
 | [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), the VAE of [FLUX.1-schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell) | Apache 2.0 |
+| [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA, [converted to ONNX and int8](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx) by Ilya Stupakov | CC BY 4.0 |
 | [Whisper](https://github.com/openai/whisper) by OpenAI, in [Systran's versions](https://huggingface.co/Systran) | MIT |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp), [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | MIT |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp), [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [onnx-asr](https://github.com/istupakov/onnx-asr) | MIT |
 | [onnxruntime](https://github.com/microsoft/onnxruntime), [CTranslate2](https://github.com/OpenNMT/CTranslate2) | MIT |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng), which tells Kokoro how words sound (kokoro-onnx brings it) | GPL 3 |
 | [PyTorch](https://github.com/pytorch/pytorch), which runs Caramel on Windows | BSD |
