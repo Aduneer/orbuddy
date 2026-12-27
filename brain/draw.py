@@ -12,6 +12,7 @@ import ctypes
 import http.client
 import json
 import os
+import random
 import re
 import subprocess
 import threading
@@ -44,6 +45,33 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 DRAW_ASK = re.compile(r"(?:^\W*|\b(?:you|please|pls|now|then|and|buddy|go|quickly)[\s,]+)(?:draw|sketch|doodle|paint|illustrate)\b"
                       r"|\b(?:picture|image|drawing|painting|sketch|illustration|wallpaper) of\b"
                       r"|\b(?:make|generate|create) (?:me |us )?(?:a |an )?(?:picture|image|drawing|painting|wallpaper)\b", re.I)
+
+# Talk about a picture isn't asking for one: "So you just decided to draw a person." got a person (2026-12-27).
+_VERB = r"(?:draw|sketch|doodle|paint|illustrate|plot|graph)"
+_THING = r"(?:picture|drawing|painting|image|sketch|doodle|illustration|whiteboard|graph)"
+ORDER = re.compile(rf"^\W*(?:(?:ok(?:ay)?|alright|all right|hey|yo|hi|hello|buddy|now|then|so|and|but|please|pls|cool|great|nice|no|yeah|yes|well|just|hm+|um+|uh+|can|could|would|will|"
+                   rf"why don'?t|do you want|wanna|want|you|i|we|i'?d|like|love|to|let'?s|go|on|ahead|try|quickly|again|maybe|instead)\W+)*(?:{_VERB}|make|create|generate|show|give)\b", re.I)
+TALK = re.compile(rf"\b(?:you|it|he|she)(?:'ve)?\s+(?:\w+\s+){{0,2}}?(?:decided|chose|wanted|tried|started|went|drew|drawn|painted|sketched|made|was|were)\b"
+                  rf"|\b(?:why|how come|when|who|did|didn'?t|were|was|are you(?! able)|is (?:that|this|it(?! possible| ok)|the))\b.*\b(?:{_VERB}\w*|drew|{_THING})\b"
+                  rf"|\bdo you (?:like|know|remember|think|see)\b.*\b(?:{_VERB}\w*|drew|{_THING})\b"
+                  rf"|\b(?:don'?t|do not|stop|never|not)\s+(?:\w+\s+){{0,2}}?{_VERB}(?:ing)?\b"
+                  rf"|\b(?:the|this|that|your|last)\s+{_THING}\b(?! of)", re.I)
+
+
+def about(q):
+    """Whether they only talk about a picture, with no sentence that asks for one."""
+    parts = re.split(r"(?<=[.!?])\s+", q.replace("\u2019", "'"))
+    return any(TALK.search(x) for x in parts) and not any(ORDER.search(x) for x in parts)
+
+
+# "Whatever you want": the prompt writer asked back what to draw, and "whatever you want" got painted.
+ANYTHING = re.compile(r"(?:whatever|what ?ever|anything|something|what)(?:\s+(?:you(?:'d)?\s+(?:want|like|feel like|prefer|choose|please)(?:\s+to)?|nice|cool|random|fun|funny|else|at all|is fine))*(?:\s+(?:please|for me))?", re.I)
+IDEAS = ("a goose in a tiny suit running a very serious board meeting", "a lighthouse keeper sharing soup with a friendly sea monster",
+         "a snail delivering the mail in heavy rain", "a cat astronaut repairing a satellite with duct tape", "a dragon who only guards one single teapot",
+         "a raccoon playing the piano in an empty jazz bar", "a whale swimming through the clouds above a small town", "a toaster on holiday at the beach",
+         "a knight stuck in a revolving door", "a night train crossing a frozen lake under the northern lights", "a pigeon dressed as a detective in the fog",
+         "a library where the books grow on trees", "a skeleton learning to roller skate", "a very old turtle with a garden on its back",
+         "two robots having a picnic in a field of sunflowers", "a frog king on a throne of old computer parts")
 
 PROMPT_ASK = """Turn this request into a prompt for an image generator: "{q}"
 Write one rich sentence, 20 to 45 words: the subject exactly as asked, what it's doing, the
@@ -121,6 +149,8 @@ def make_prompt(q, write=None, exact=False):
     if about_me:                                  # its looks are known: a model would only blur them
         return me
     own = q.strip() if exact else subject(q)      # exact: "a man who can draw a bow" isn't a request
+    if ANYTHING.fullmatch(own.replace("\u2019", "'").strip(" ,.!?")):
+        own = q = random.choice(IDEAS)
     if not write:
         return own
     try:

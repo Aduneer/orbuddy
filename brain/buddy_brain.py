@@ -5039,7 +5039,7 @@ class Brain:
         if self.aloud() and not given and not extra and DEBATE_ASK.search(question) and not self.muted():
             self.start_debate(ask, question)
             return
-        if CONFIG["drawing"] and not self.web and (not guest or CONFIG["discord_draw"]) and not given and not extra and draw.DRAW_ASK.search(question):
+        if CONFIG["drawing"] and not self.web and (not guest or CONFIG["discord_draw"]) and not given and not extra and draw.DRAW_ASK.search(question) and not draw.about(question):
             self.draw_it(ask, question)
             return
         if self.aloud() and not given and not extra and STORY_ASK.search(question) and not self.muted():

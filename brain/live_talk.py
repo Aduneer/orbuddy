@@ -731,6 +731,8 @@ def plan(q):
             calls.append(("show_summary", {}))
         elif w[0] == "picture" and calls and w[1:] == "a cat on the moon".split() and not {"cat", "moon"} & said:
             continue                   # the example itself, behind something else: "open the calculator" got a picture too
+        elif w[0] == "picture" and draw.about(q):
+            continue                   # they only talk about one
         elif w[0] == "picture" and len(w) > 1 and bb.CONFIG["drawing"]:
             calls.append(("draw_picture", {"what": q}))     # your words: the example got copied before
             drawer().warm()            # planned on a guess while you talk: loaded by the time you stop
@@ -863,7 +865,7 @@ def context_for(q):
 
 def shown(q):
     """In a Discord call: "graph" or "picture" when they plainly ask for one (it's made as text there)."""
-    return "graph" if call.graph_ask(q) else "picture" if any(
+    return "graph" if call.graph_ask(q) else "picture" if not draw.about(q) and any(
         draw.DRAW_ASK.search(x) for x in re.split(r"(?<=[.!?])\s+", q)) else None      # "Hello. Draw me a cat."
 
 
@@ -890,12 +892,16 @@ def note_for(calls, q=""):
         elif call.sound_ask(q, SOUNDS):
             out += (f"\n\n(You're playing the \"{call.sound_ask(q, SOUNDS)}\" sound from the soundboard right now. Say two or three words "
                     "that go with it; don't imitate the sound.)")
-    elif q and DRAW_ASK.search(q) and not any(c[0] in ("write_in", "be") for c in calls or []):
+    elif q and wants_drawing(q) and not any(c[0] in ("write_in", "be") for c in calls or []):
         # "Their whiteboard is drawing it" got "It appears the drawing is rather elementary."
         out += ("\n\n(You are " + ("plotting" if plot.PLOT_ASK.search(q) else "drawing") + " it for them right now, "
                 "on the whiteboard on their screen. Tell them so in one short sentence, your own way; don't "
                 "describe shapes, code or coordinates.)")
     pics = [c for c in calls or [] if c[0] == "draw_picture"]
+    if q and DREW and not pics and not AWAY[0] and not wants_drawing(q) and (now() - DREW[0] < 180 or now() - DREW[0] < 1200 and PICTURE_WORDS.search(q)):
+        # asked about its own picture, it had no idea there was one (2026-12-27)
+        out += (f"\n\n(On their whiteboard is the picture you {'are still painting' if DREW[2] else 'painted'} for them: {DREW[1]} "
+                "If they talk about it, you know what's in it and that you made it; otherwise leave it be.)")
     for name, a in calls or []:
         if name == "write_in":
             no = laptop.no_typing(bb.CONFIG, a["app"])
@@ -1078,7 +1084,13 @@ def picture(q, stale):
     size, steps = draw.settings(bb.CONFIG, live=True)
     say(f"picture prompt ({now() - t:.1f} s): {prompt}")
     emit(type="board", note=prompt)
-    png = DRAWER[0].draw(prompt, size, steps)
+    DREW[:] = [now(), prompt, True]
+    try:
+        png = DRAWER[0].draw(prompt, size, steps)
+    except Exception:
+        DREW.clear()
+        raise
+    DREW[:] = [now(), prompt, False]
     if stale():
         return 0
     emit(type="board", img="data:image/png;base64," + base64.b64encode(png).decode())
@@ -1088,6 +1100,14 @@ def picture(q, stale):
         except Exception as e:
             say(f"couldn't save the picture: {e}")
     return 1
+
+
+DREW = []             # when it began its last picture, what's in it, and whether it's still painting
+PICTURE_WORDS = re.compile(r"\b(draw\w*|drew|paint\w*|picture|image|sketch\w*|whiteboard|board|artist|art)\b", re.I)
+
+
+def wants_drawing(q):
+    return bool(DRAW_ASK.search(q)) and not draw.about(q)
 
 
 def whiteboard(q, as_picture=False):
@@ -2441,7 +2461,7 @@ def turn(ears, speaker, guessing, finishing=True):
         src = Pieces(final, halt.is_set, note_for(calls, final))
     if calls:
         threading.Thread(target=carry_out, args=(calls,), daemon=True).start()
-    if not AWAY[0] and (DRAW_ASK.search(final) and not any(c[0] in ("write_in", "be") for c in calls or []) or any(c[0] == "draw_picture" for c in calls or [])):
+    if not AWAY[0] and (wants_drawing(final) and not any(c[0] in ("write_in", "be") for c in calls or []) or any(c[0] == "draw_picture" for c in calls or [])):
         BOARD_T[:] = [threading.Thread(target=whiteboard, args=(final, any(c[0] == "draw_picture" for c in calls or [])),
                                        daemon=True)]
         BOARD_T[0].start()
