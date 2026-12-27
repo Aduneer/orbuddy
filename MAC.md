@@ -1,6 +1,6 @@
 # Buddy on a Mac
 
-It needs a Mac with an Apple chip (M1 or newer), macOS 14 or newer, and about 6 GB of free space.
+It needs a Mac with an Apple chip (M1 or newer), macOS 14 or newer, and about 8 GB of free space.
 8 GB of memory is enough for the smaller model; close what you don't need meanwhile.
 
 ## Start
@@ -15,7 +15,7 @@ It needs a Mac with an Apple chip (M1 or newer), macOS 14 or newer, and about 6 
    fight, and you can read [what it starts](Start%20Buddy.command) first.
 
 2. A window sets up what Buddy needs, then Buddy opens: two eyes in the menu bar, and a window that says hi.
-3. Press the button that gets its model and voice (about 4.5 GB).
+3. Press the button that gets its model and voice (about 5.4 GB, with its ears).
 
 macOS asks once for the microphone, when you first talk to it, and for the screen, when you first ask about it.
 After allowing the screen, quit Buddy and open it again.

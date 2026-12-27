@@ -37,6 +37,7 @@ so = ort.SessionOptions()
 so.intra_op_num_threads, so.inter_op_num_threads = args.threads, 1
 # Its threads otherwise keep spinning between passes, on the cores llama-server and the voice use.
 so.add_session_config_entry("session.intra_op.allow_spinning", "0")
+so.enable_cpu_mem_arena = False      # it never gave back what a long dictation took: 2.2 GB instead of 0.75
 model = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v2", args.dir, quantization="int8",
                             sess_options=so, providers=["CPUExecutionProvider"])
 model.recognize(np.zeros(16000, np.float32), sample_rate=16000)      # the first pass is slow: not on you

@@ -1291,10 +1291,12 @@ class Render:
         engine = ENGINES[self.engine][0]
         try:
             self.stream(req, stale, t, STUCK if self.engine == "lewis" and FAST[0] else 60)
-        except (TimeoutError, OSError):
+        except OSError as e:
             # On the card a sentence takes 0.2-1 s. Longer: the card is over-full, and neither
             # this nor Gemma moves again until something lets go of it (23 s, till you quit).
-            if self.engine != "lewis" or stale() or not rescue(engine):
+            # Not a timeout, and nobody there: he only went home.
+            late = isinstance(getattr(e, "reason", e), TimeoutError)
+            if self.engine != "lewis" or stale() or not rescue(engine, not late and not engine.alive()):
                 raise
             if self.first_at is None:              # half said, it isn't said again
                 self.stream(req, stale, now(), 60)
@@ -1319,15 +1321,18 @@ STUCK = 5.0             # Lewis on the card, silent for this long: stuck
 RESCUE = threading.Lock()
 
 
-def rescue(stuck):
+def rescue(stuck, gone=False):
     """Lewis off the graphics card and onto the processor, for the rest of this talk. True
-    when he's there. Several lines can find him stuck at once: the first moves him."""
+    when he's there. Several lines can find him stuck at once: the first moves him.
+    gone: he only went home (his server ends after voice_ttl_s of silence): back where he was."""
     with RESCUE:
         if ENGINES["lewis"][0] is not stuck:
             return True
-        say("Lewis is stuck: the graphics card is full. Moving him to the processor")
+        say("Lewis had gone to sleep: waking him" if gone else "Lewis is stuck: the graphics card is full. Moving him to the processor")
         port = bb.CONFIG["kokoro_port"]
-        if stuck.native:
+        if gone:
+            pass
+        elif stuck.native:
             stuck.proc.kill()
         else:                                      # stuck, he doesn't hear /quit
             subprocess.run(bb.wsl_bash(f"pkill -9 -f '[k]okoro_server.py.*--port {port}'"), timeout=20,
@@ -1336,7 +1341,8 @@ def rescue(stuck):
             if not stuck.alive():
                 break
             time.sleep(0.1)
-        bb.CONFIG.update(kokoro_device="cpu", kokoro_in_wsl=not engine.kokoro())      # only in here
+        if not gone:
+            bb.CONFIG.update(kokoro_device="cpu", kokoro_in_wsl=not engine.kokoro())      # only in here
         v = bb.KokoroVoice()
         v.start()
         for _ in range(200):                       # wait_ready looks once a second
@@ -1346,9 +1352,9 @@ def rescue(stuck):
         else:
             say("Lewis didn't come back")
             return False
-        FAST[0] = False
+        FAST[0] = FAST[0] and gone
         ENGINES["lewis"] = (v, True)
-        say("Lewis is back, on the processor")
+        say("Lewis is back" + ("" if gone else ", on the processor"))
         return True
 
 
@@ -1775,6 +1781,9 @@ class Phone(Speaker):
 
     def speak(self, render, stop):
         while not render.chunks and not render.done.is_set():
+            if stop is not None and stop.is_set():
+                self.played_n = 0
+                return False
             time.sleep(0.005)
         step, up = render.rate // 50, 48000 // render.rate
         buf, i, sent, at, told = np.zeros(0, np.float32), 0, 0, now(), 0.0

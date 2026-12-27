@@ -65,7 +65,7 @@ its face talks along with the voice. It works alone too, without the laptop.
 | Windows 11, 64-bit, or a Mac | a Mac needs an Apple chip (M1 or newer) and macOS 14: [what's different there](MAC.md) |
 | 8 GB of RAM | the least the smaller model should manage with; tried only with 16. Without a graphics card it answers, only slower |
 | A browser (Windows) | Buddy's window is drawn by one: Edge, which Windows has, or Chrome, Brave, Vivaldi, Helium and the like. With only Firefox it opens as a tab |
-| Disk space | 9 GB free for Set up with the smaller model and an NVIDIA card, 11 with the bigger one; some of that comes back once it's done |
+| Disk space | 10 GB free for Set up with the smaller model and an NVIDIA card, 12 with the bigger one; some of that comes back once it's done |
 | Python | nothing to do: `Start Buddy` gets Buddy its own if there's none (tested with 3.15; 3.12 and newer should work) |
 | Microsoft's Visual C++ runtime | most PCs have it. If yours doesn't, `Start Buddy` says so and where to get it |
 | A chat model | **Set up** downloads one: Gemma 4 E2B or E4B, whichever suits your PC. [LM Studio](https://lmstudio.ai), Bionic (its newer app), Ollama or your own llama.cpp work instead |
@@ -91,7 +91,7 @@ On a Mac it's one line in the Terminal: [Buddy on a Mac](MAC.md). On Windows:
    Python environment, which takes a few minutes. A black window opens briefly, then one with Buddy and a progress bar.
    After that an icon with two eyes appears in the tray. If something goes wrong the window says what, and has a button to try again.
 3. Buddy's window opens. Wake it up, and it says hello. It looks at your graphics card and memory, suggests a model, and one button
-   downloads it with a natural voice (5.4 GB with the smaller model on an NVIDIA card; 10.5 with Caramel, the best voice,
+   downloads it with a natural voice and its ears (6.2 GB with the smaller model on an NVIDIA card; 11.3 with Caramel, the best voice,
    which comes last, so you can chat meanwhile). Stop whenever you like: it carries on
    later, under **Set up**. While it loads, Buddy can show you around; **Help** has the tour again. **Set up** can also put an
    icon on your desktop.

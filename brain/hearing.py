@@ -50,20 +50,23 @@ class Parakeet:
             self._start()
             d = self._ask(struct.pack("<I", len(a)) + a.tobytes(), PASS_S)
             self.used = time.monotonic()
-        if "text" not in d:
-            log.info("Parakeet: %s", d.get("error"))
-        return d.get("text", "")
+            if "text" not in d:                   # out of memory, say: not silence, so Whisper gets it
+                log.info("Parakeet couldn't (%s): Whisper hears for now", d.get("error"))
+                self._end()
+                self.broke = time.monotonic()
+                raise OSError("Parakeet couldn't")
+        return d["text"]
 
     def drop(self):
-        self.expire(-1)
-
-    def expire(self, ttl):
-        if not self.proc:
-            return
         with self.lock:
-            if self.proc and time.monotonic() - self.used > ttl:
+            if self.proc:
                 self._end()
                 log.info("ears unloaded (parakeet)")
+
+    def expire(self, ttl):
+        """From the brain's main loop: it doesn't wait for a pass."""
+        if self.proc and time.monotonic() - self.used > ttl and not self.lock.locked():
+            self.drop()
 
     def _start(self):
         if self.proc and self.proc.poll() is None:
