@@ -1110,6 +1110,15 @@ def wants_drawing(q):
     return bool(DRAW_ASK.search(q)) and not draw.about(q)
 
 
+def drawn_as_said(q):
+    """A picture they're asking for is drawn from their own words: no guessing on. "Draw a
+    cactus." paused, was finished with "wearing a tiny hat.", and got the hat (2026-12-27)."""
+    return wants_drawing(q) or bool(PICTURED.search(q)) and not draw.about(q)
+
+
+PICTURED = re.compile(r"\b(show me|imagine|visuali[sz]e|(?:a|an|another) (?:picture|image|painting))\b", re.I)
+
+
 def whiteboard(q, as_picture=False):
     BOARD[0] += 1
     me = BOARD[0]
@@ -2155,29 +2164,32 @@ class Guesser:
         # turn. Only if you're not, read on for the rest of your sentence (the prompt is
         # cached by then). Before, "...about cats." waited for all 8 tokens (0.4 s).
         cont, p_end, sure = continue_words(heard, 1)
-        if p_end < 0.5:
+        exact = drawn_as_said(heard)
+        if exact:
+            cont = ""
+        elif p_end < 0.5:
             got = continue_words(heard, stop=lambda: self.ears.heard != heard)
             if got is None:
                 say(f"  guess dropped after {now() - t:.2f} s: newer words")
                 return
             cont, p_end, sure = got
         base = re.sub(r"[\s.,?!\u2026-]+$", "", heard)
-        guess_q = heard if p_end >= 0.5 else (base + cont if re.search(r"[?.!]$", cont) else None)
-        self.pred = {"heard": heard, "cont": cont, "p_end": p_end, "q": guess_q, "sure": sure}
-        if p_end < 0.5 and guess_q and len(cont.split()) <= 8 and sure >= SURE[0] and self.ears.start is not None:
+        guess_q = heard if p_end >= 0.5 or exact else (base + cont if re.search(r"[?.!]$", cont) else None)
+        self.pred = {"heard": heard, "cont": cont, "p_end": p_end, "q": None if exact and p_end < 0.5 else guess_q, "sure": sure}
+        if p_end < 0.5 and guess_q and not exact and len(cont.split()) <= 8 and sure >= SURE[0] and self.ears.start is not None:
             prerender(cont.strip())           # the end of your sentence, in case you pause (not typed ones: never said)
         if p_end >= 0.5 and gen == self.gen:
             self.ears.finished = heard
         say(f"  predicted in {now() - t:.2f} s: {heard} \u2039{cont}\u203a  finished {p_end:.0%}, sure {sure:.0%}")
-        emit(type="predict", heard=heard, cont=cont, p_end=p_end, top=LAST_TOP, sure=sure)
-        self.fut = (heard, cont, list(LAST_TOP)) if p_end < 0.5 and LAST_TOP else None
+        emit(type="predict", heard=heard, cont=cont, p_end=p_end, top=[] if exact else LAST_TOP, sure=sure)
+        self.fut = (heard, cont, list(LAST_TOP)) if p_end < 0.5 and LAST_TOP and not exact else None
         self.check(heard)
         self.expect = (heard, cont)
         # Only answers worth having: writing one takes E4B ~0.7 s, and meanwhile no new
         # guesses ("How many" -> "biscuits are in the box?", 1% sure, held them up 0.6 s).
         # A long answer streams anyway.
         # A long one only once you sound finished: it holds its slot for seconds.
-        if guess_q is None or not (p_end >= 0.5 or (sure >= SURE[0] and not wants_long(guess_q))):
+        if guess_q is None or exact and len(heard.split()) < 3 or not (p_end >= 0.5 or exact or (sure >= SURE[0] and not wants_long(guess_q))):
             return
         self.want = (gen, heard, guess_q, p_end >= 0.5)
         if guess_q not in self.wants[-1:]:
